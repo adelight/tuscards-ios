@@ -11,7 +11,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ekran:
-    runs-on: macos-15
+    # Mac bulunamazsa etiketin sonuna -m26 ya da -intel eklenip başka kuyruğa girilir
+    runs-on: ${{ endsWith(github.ref, '-m26') && 'macos-26' || endsWith(github.ref, '-intel') && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4

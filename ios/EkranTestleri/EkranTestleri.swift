@@ -269,6 +269,21 @@ final class EkranTestleri: XCTestCase {
         sleep(1)
         cek("34-profil-yeni")
         app.terminate()
+    }
+
+    /// Merceğin görüntüsü: iki yerde, iki temada
+    func testMercek() {
+        ac()
+        app.terminate()
+        for c in ["a", "b", "c", "d"] {
+            app.launchEnvironment["CAM"] = c
+            app.launchEnvironment["MERCEK"] = "0.35"
+            app.launchArguments = ["-tema", "koyu"]
+            ac()
+            sleep(2)
+            cek("36-cam-\(c)")
+            app.terminate()
+        }
         for (i, (m, tema)) in [("0.3", "acik"), ("0.43", "acik"), ("0.3", "koyu"), ("0.43", "koyu")].enumerated() {
             app.launchEnvironment["MERCEK"] = m
             app.launchArguments = ["-tema", tema]

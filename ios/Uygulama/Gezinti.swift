@@ -193,8 +193,8 @@ struct AltCubuk: View {
                 .overlay(alignment: .leading) {
                     // Merceğin altındaki gerçek cam, çubuktan biraz taşar
                     if kalkik {
-                        Color.clear.frame(width: mercekBoyu.width, height: mercekBoyu.height).cam(saydam: true)
-                            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+                        Color.clear.frame(width: mercekBoyu.width, height: mercekBoyu.height)
+                            .modifier(MercekCami(tur: ProcessInfo.processInfo.environment["CAM"] ?? "a"))
                             .offset(x: 6 + x - mercekBoyu.width / 2)
                             .transition(.scale(scale: 0.7).combined(with: .opacity))
                     }
@@ -278,6 +278,18 @@ struct AltCubuk: View {
         .frame(width: 23, height: 23)
         .scaleEffect(1 + 0.22 * y)
         .rotationEffect(.degrees(secili ? 0 : -8 * y))
+    }
+}
+
+struct MercekCami: ViewModifier {
+    let tur: String
+    func body(content: Content) -> some View {
+        switch tur {
+        case "a": content.cam(saydam: true)
+        case "b": content.cam().shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+        case "c": content.cam()
+        default: content.background(Capsule().fill(Color.kart.opacity(0.3)).shadow(color: .black.opacity(0.25), radius: 10, y: 4))
+        }
     }
 }
 

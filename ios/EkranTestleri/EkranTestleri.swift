@@ -1,0 +1,451 @@
+import XCTest
+
+/// Uygulamayı simülatörde gezer ve her ekranın görüntüsünü alır
+final class EkranTestleri: XCTestCase {
+    private let app = XCUIApplication()
+
+    private func cek(_ ad: String) {
+        let e = XCTAttachment(screenshot: app.screenshot())
+        e.name = ad
+        e.lifetime = .keepAlways
+        add(e)
+    }
+
+    /// Uygulamanın dışı dahil bütün ekran
+    private func ekran(_ ad: String) {
+        let e = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        e.name = ad
+        e.lifetime = .keepAlways
+        add(e)
+    }
+
+    private func bas(_ id: String) {
+        let b = app.buttons[id].firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: 10), id)
+        b.tap()
+    }
+
+    /// Uygulamayı geçici sunucuyla açar, giriş yapılmamışsa yapar
+    private func ac() {
+        app.launchEnvironment["SUNUCU"] = "http://127.0.0.1:4100"
+        app.launch()
+        let mail = app.textFields["mailAlani"], ana = app.buttons["bugunBasla"]
+        for _ in 0..<60 where !mail.exists && !ana.exists { sleep(1) }
+        if mail.exists { giris("deneme@ornek.com", ad: "deneme_1") }
+        XCTAssertTrue(ana.waitForExistence(timeout: 20))
+    }
+
+    private func giris(_ mail: String, ad: String, cekim: Bool = false) {
+        if cekim { cek("18-giris-mail") }
+        yaz("mailAlani", mail)
+        bas("kodGonder")
+        XCTAssertTrue(app.textFields["kodAlani"].waitForExistence(timeout: 15))
+        if cekim {
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "kod ekranında klavye açılmadı")
+            cek("19-giris-kod")
+            yaz("kodAlani", "987")
+            cek("19-giris-kod-yarim")
+            yaz("kodAlani", "654")
+            XCTAssertTrue(app.staticTexts["Kod yanlış"].waitForExistence(timeout: 10))
+            cek("19-giris-kod-yanlis")
+        }
+        yaz("kodAlani", "123456")
+        let alan = app.textFields["adAlani"], ana = app.buttons["bugunBasla"]
+        for _ in 0..<20 where !alan.exists && !ana.exists { sleep(1) }
+        if alan.exists {
+            if cekim {
+                yaz("adAlani", "admin") // yasak ad hep alınmış sayılır
+                adBekle("Alınmış")
+                XCTAssertFalse(app.buttons["adDevam"].isEnabled)
+                cek("20-giris-ad-alinmis")
+                alan.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
+            }
+            yaz("adAlani", ad)
+            adBekle("Uygun")
+            if cekim { cek("20-giris-ad") }
+            bas("adDevam")
+        }
+        XCTAssertTrue(ana.waitForExistence(timeout: 20))
+        for _ in 0..<5 where app.keyboards.count > 0 { sleep(1) }
+        XCTAssertEqual(app.keyboards.count, 0, "girişten sonra klavye açık kaldı")
+    }
+
+    private func adBekle(_ ad: String) {
+        let i = app.images.matching(NSPredicate(format: "identifier == 'adDurumu' AND label == %@", ad)).firstMatch
+        XCTAssertTrue(i.waitForExistence(timeout: 10), "ad durumu \(ad) olmadı")
+    }
+
+    private func ayarBas(_ id: String, onay: String) {
+        sekme("Ayarlar")
+        for _ in 0..<4 where !(app.buttons[id].exists && app.buttons[id].isHittable) { app.swipeUp() }
+        bas(id)
+        let b = app.buttons[onay].firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: 5), onay)
+        b.tap()
+        XCTAssertTrue(app.textFields["mailAlani"].waitForExistence(timeout: 30))
+    }
+
+    /// Çıkıp girince ilerleme hesaptan geri gelir; hesap silinince yeni hesap boş başlar
+    func testHesap() {
+        continueAfterFailure = false
+        ac()
+        bas("bugunBasla")
+        XCTAssertTrue(app.buttons["bilemedim"].waitForExistence(timeout: 10))
+        if app.buttons["sik-A"].exists { app.buttons["sik-A"].tap() } else {
+            for _ in 0..<8 where !app.buttons["bilemedim"].isEnabled { app.buttons["cevap-0"].tap() }
+        }
+        bas("pin")
+        bas("bilemedim")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        sekme("Ayarlar")
+        let ozet = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'kart çalışıldı'")).firstMatch
+        XCTAssertTrue(ozet.waitForExistence(timeout: 10))
+        let onceki = ozet.label
+        XCTAssertFalse(onceki.hasPrefix("0 kart"), onceki)
+        cek("21-ayarlar-hesap")
+
+        ayarBas("cikis", onay: "Çık")
+        giris("deneme@ornek.com", ad: "olmamali", cekim: true)
+        sekme("Ayarlar")
+        let geldi = app.staticTexts.matching(NSPredicate(format: "label == %@", onceki)).firstMatch
+        XCTAssertTrue(geldi.waitForExistence(timeout: 15), "ilerleme geri gelmedi: \(onceki)")
+        sekme("Profil")
+        XCTAssertEqual(app.staticTexts["profilAdi"].label, "deneme_1")
+        cek("22-profil-hesap")
+
+        ayarBas("hesapSil", onay: "Hesabı ve ilerlemeyi sil")
+        giris("yeni@ornek.com", ad: "deneme_2", cekim: true)
+        sekme("Ayarlar")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '0 kart çalışıldı'")).firstMatch.waitForExistence(timeout: 10))
+    }
+
+    /// Yan menü: butonla ve çekerek açılır, kart satırında çekmek dersi açmaz
+    func testMenu() {
+        continueAfterFailure = false
+        ac()
+        bas("menuAc")
+        let ayar = app.buttons["menu-Ayarlar"]
+        XCTAssertTrue(ayar.waitForExistence(timeout: 5))
+        sleep(1)
+        cek("25-menu")
+        ayar.tap()
+        XCTAssertTrue(app.buttons["Yedek al"].waitForExistence(timeout: 5))
+        sekme("Kartlar")
+        let satir = app.buttons["ders-AN"]
+        XCTAssertTrue(satir.waitForExistence(timeout: 5))
+        satir.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: satir.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(ayar.waitForExistence(timeout: 5), "çekince menü açılmadı")
+        XCTAssertFalse(app.staticTexts["Üniteler"].exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        XCTAssertTrue(satir.waitForExistence(timeout: 5))
+        app.swipeUp()
+        app.swipeDown()
+        satir.tap()
+        XCTAssertTrue(app.staticTexts["Üniteler"].waitForExistence(timeout: 5))
+        sekme("Kartlar")
+        XCTAssertTrue(app.buttons["bugunBasla"].waitForExistence(timeout: 5), "sekmeye yeniden basınca başa dönmedi")
+    }
+
+    /// Kartı atmak: kapalı kart gitmez, açılınca sola Bildim, sağa Bilemedim
+    func testKaydirma() {
+        continueAfterFailure = false
+        ac()
+        bas("bugunBasla")
+        XCTAssertTrue(app.staticTexts["1 / 20"].waitForExistence(timeout: 10))
+        kaydir(0.8, 0.1)
+        kaydir(0.2, 0.95)
+        XCTAssertTrue(app.staticTexts["1 / 20"].exists, "cevap açılmadan kart gitti")
+        cevabiAc()
+        kaydir(0.6, 0.5)
+        XCTAssertTrue(app.staticTexts["1 / 20"].exists, "az çekince kart geri dönmedi")
+        kaydir(0.2, 0.95)
+        XCTAssertTrue(app.staticTexts["2 / 20"].waitForExistence(timeout: 5), "sağa atınca gitmedi")
+        for n in 2...12 {
+            cevabiAc()
+            let olur = app.buttons["bildim"].isEnabled
+            kaydir(0.8, 0.1)
+            if olur {
+                XCTAssertTrue(app.staticTexts["\(n + 1) / 20"].waitForExistence(timeout: 5), "sola atınca gitmedi")
+                bas("geriAl")
+                XCTAssertTrue(app.staticTexts["\(n) / 20"].waitForExistence(timeout: 5))
+                XCTAssertTrue(app.buttons["bildim"].frame.midX < app.buttons["bilemedim"].frame.midX, "Bildim solda değil")
+                bas("bildim")
+                XCTAssertTrue(app.staticTexts["\(n + 1) / 20"].waitForExistence(timeout: 5))
+                app.navigationBars.buttons.element(boundBy: 0).tap()
+                XCTAssertTrue(app.buttons["bugunBasla"].waitForExistence(timeout: 5))
+                app.terminate()
+                for (ad, x) in [("26-saga", "120"), ("27-sola", "-120")] {
+                    app.launchEnvironment["KAYMA"] = x
+                    ac()
+                    bas("bugunBasla")
+                    XCTAssertTrue(app.staticTexts["sayac"].waitForExistence(timeout: 10))
+                    cek(ad)
+                    app.terminate()
+                }
+                return
+            }
+            XCTAssertTrue(app.staticTexts["\(n) / 20"].exists, "yanlış şık Bildim sayıldı")
+            bas("bilemedim")
+            XCTAssertTrue(app.staticTexts["\(n + 1) / 20"].waitForExistence(timeout: 5))
+        }
+        XCTFail("Bildim denebilecek kart gelmedi")
+    }
+
+    private func cevabiAc() {
+        if app.buttons["sik-A"].exists { app.buttons["sik-A"].tap() } else {
+            for _ in 0..<8 where !app.buttons["bilemedim"].isEnabled { app.buttons["cevap-0"].tap() }
+        }
+    }
+
+    private func kaydir(_ a: CGFloat, _ b: CGFloat, hiz: XCUIGestureVelocity = 400) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: a, dy: 0.7))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: b, dy: 0.7)), withVelocity: hiz, thenHoldForDuration: 0.1)
+        sleep(1)
+    }
+
+    /// Sayfalar arasında kaydırma: sırayla ilerler, geri gelir, az çekince yerinde kalır, alt sayfada çalışmaz
+    func testSayfaKaydirma() {
+        continueAfterFailure = false
+        ac()
+        let sira = ["Kartlar", "Sayaç", "Odalar", "Profil", "Ayarlar"]
+        func secili(_ ad: String) { XCTAssertTrue(app.buttons["sekme-\(ad)"].isSelected, "\(ad) seçili değil") }
+        secili("Kartlar")
+        kaydir(0.6, 0.45, hiz: 100) // yavaş ve az: yerine döner
+        secili("Kartlar")
+        for ad in sira.dropFirst() { kaydir(0.85, 0.15); secili(ad); cek("28-kaydir-\(ad)") }
+        kaydir(0.85, 0.15)
+        secili("Ayarlar")
+        XCTAssertTrue(app.buttons["Yedek al"].isHittable)
+        for ad in sira.dropLast().reversed() { kaydir(0.15, 0.85); secili(ad) }
+        XCTAssertTrue(app.buttons["bugunBasla"].isHittable)
+        XCTAssertFalse(app.staticTexts["Üniteler"].exists, "kaydırırken ders açıldı")
+        bas("sekme-Profil")
+        sleep(1)
+        XCTAssertTrue(app.staticTexts["profilAdi"].isHittable)
+        bas("sekme-Kartlar")
+        sleep(1)
+        bas("ders-BK")
+        XCTAssertTrue(app.staticTexts["Üniteler"].waitForExistence(timeout: 5))
+        kaydir(0.85, 0.15)
+        secili("Kartlar")
+        XCTAssertTrue(app.staticTexts["Üniteler"].exists)
+    }
+
+    /// Alt çubukta basılı tutup sürüklemek parmağın altındaki sekmeyi açar
+    func testCubukSurukle() {
+        continueAfterFailure = false
+        ac()
+        func surukle(_ a: String, _ b: String) {
+            app.buttons["sekme-\(a)"].press(forDuration: 0.5, thenDragTo: app.buttons["sekme-\(b)"], withVelocity: 300, thenHoldForDuration: 0.3)
+            sleep(1)
+        }
+        surukle("Kartlar", "Profil")
+        XCTAssertTrue(app.buttons["sekme-Profil"].isSelected)
+        XCTAssertTrue(app.staticTexts["profilAdi"].isHittable)
+        cek("32-profil")
+        surukle("Profil", "Sayaç")
+        XCTAssertTrue(app.buttons["sekme-Sayaç"].isSelected)
+        surukle("Sayaç", "Kartlar")
+        XCTAssertTrue(app.buttons["bugunBasla"].isHittable, "çubukta çekmek menüyü açtı")
+        bas("sekme-Profil")
+        bas("profilDuzenle")
+        sleep(1)
+        XCTAssertFalse(app.images["adDurumu"].exists, "ad değişmeden sonuç gösterildi")
+        bas("avatar-kan")
+        bas("profilVazgec")
+        bas("profilDuzenle")
+        XCTAssertTrue(app.buttons["avatar-kan"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["avatar-kan"].isSelected, "Vazgeç avatarı kaydetti")
+        bas("avatar-enjektor")
+        sleep(1)
+        cek("33-profil-duzenle")
+        yaz("adAlani", "x")
+        adBekle("Uygun")
+        app.textFields["adAlani"].typeText(XCUIKeyboardKey.delete.rawValue)
+        sleep(1)
+        XCTAssertFalse(app.images["adDurumu"].exists)
+        bas("profilBitti")
+        sleep(1)
+        cek("34-profil-yeni")
+        app.terminate()
+        for (i, (m, tema)) in [("0.3", "acik"), ("0.43", "acik"), ("0.3", "koyu"), ("0.43", "koyu")].enumerated() {
+            app.launchEnvironment["MERCEK"] = m
+            app.launchArguments = ["-tema", tema]
+            ac()
+            sleep(3)
+            cek("35-mercek-\(i)")
+            app.terminate()
+        }
+    }
+
+    func testGezinti() {
+        continueAfterFailure = false
+        ac()
+        sekme("Ayarlar")
+        app.buttons["Koyu"].tap()
+        sekme("Kartlar")
+        cek("1-ana")
+
+        bas("bugunBasla")
+        XCTAssertTrue(app.staticTexts["sayac"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["sayac"].label, "1 / 20")
+        cek("2-kart-kapali")
+        XCTAssertFalse(app.buttons["bilemedim"].isEnabled)
+
+        var acikGoruldu = false, sikliGoruldu = false
+        for n in 1...20 {
+            let sikli = app.buttons["sik-A"].exists
+            if sikli { app.buttons["sik-A"].tap() } else {
+                for _ in 0..<8 where !app.buttons["bilemedim"].isEnabled { app.buttons["cevap-0"].tap() }
+            }
+            XCTAssertTrue(app.buttons["bilemedim"].isEnabled)
+            if sikli, !sikliGoruldu { cek("4-sikli-acik"); sikliGoruldu = true }
+            if !sikli, !acikGoruldu { cek("3-kart-acik"); acikGoruldu = true }
+            if n == 1 {
+                bas("bilemedim")
+                XCTAssertTrue(app.staticTexts["2 / 20"].waitForExistence(timeout: 5))
+                bas("geriAl")
+                XCTAssertTrue(app.staticTexts["1 / 20"].waitForExistence(timeout: 5))
+                bas("pin")
+            }
+            if acikGoruldu && sikliGoruldu { break }
+            bas("bilemedim")
+            XCTAssertTrue(app.staticTexts["\(n + 1) / 20"].waitForExistence(timeout: 5))
+        }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        bas("ders-BK")
+        XCTAssertTrue(app.staticTexts["Üniteler"].waitForExistence(timeout: 10))
+        cek("5-ders")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        sekme("Ayarlar")
+        XCTAssertTrue(app.buttons["Yedek al"].waitForExistence(timeout: 10))
+        cek("6-ayarlar")
+        for (ad, no) in [("Sayaç", 15), ("Odalar", 16), ("Profil", 17)] { sekme(ad); cek("\(no)-koyu") }
+    }
+
+    private func sekme(_ ad: String) {
+        let b = app.buttons["sekme-\(ad)"]
+        XCTAssertTrue(b.waitForExistence(timeout: 10), ad)
+        b.tap()
+    }
+
+    /// Açık temada sayaç, profil ve sunucuda bir oda: kurar, çalışır görünür, ayrılınca oda silinir
+    /// Oturum geçmişi: net süre, saat aralığı, mola; duraklatılan sayaç tek oturum olur
+    func testOturumlar() {
+        continueAfterFailure = false
+        app.launchEnvironment["ORNEK_OTURUM"] = "1"
+        ac()
+        sekme("Sayaç")
+        bas("sayacBasla")
+        sleep(3)
+        bas("sayacDur")
+        sleep(3)
+        bas("sayacDur")
+        sleep(3)
+        app.swipeUp()
+        cek("29-oturum-suruyor")
+        XCTAssertTrue(app.staticTexts["Sürüyor"].exists || app.buttons.matching(NSPredicate(format: "label CONTAINS 'Sürüyor'")).firstMatch.exists)
+        app.swipeDown()
+        bas("sayacBitir")
+        XCTAssertTrue(app.buttons["sayacBasla"].waitForExistence(timeout: 5))
+        let gun = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'gun-' AND value == 'Kapalı'")).firstMatch
+        for _ in 0..<4 where !(gun.exists && gun.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS '15.43–19.26'")).firstMatch.exists, "geçmiş gün açık geldi")
+        cek("30-gunler-kapali")
+        gun.tap()
+        sleep(1)
+        let ornek = app.buttons.matching(NSPredicate(format: "label CONTAINS '15.43–19.26 · 20 dakika mola' AND label CONTAINS '3 saat 23 dakika'")).firstMatch
+        for _ in 0..<4 where !ornek.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(ornek.isHittable, "örnek oturum yok")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS '10.34–11.54 · 13 dakika mola' AND label CONTAINS '1 saat 7 dakika'")).firstMatch.exists)
+        ornek.tap()
+        sleep(1)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '17.00–17.20'")).firstMatch.exists, "mola ayrıntısı açılmadı")
+        cek("30-oturumlar")
+        app.swipeUp()
+        cek("31-oturumlar-alt")
+    }
+
+    func testSayacOdaProfil() {
+        continueAfterFailure = false
+        ac()
+        sekme("Ayarlar")
+        app.buttons["Açık"].tap()
+        cek("7-acik-ayarlar")
+        sekme("Kartlar")
+        cek("8-acik-ana")
+        bas("bugunBasla")
+        XCTAssertTrue(app.buttons["bilemedim"].waitForExistence(timeout: 10))
+        if app.buttons["sik-A"].exists { app.buttons["sik-A"].tap() } else {
+            for _ in 0..<8 where !app.buttons["bilemedim"].isEnabled { app.buttons["cevap-0"].tap() }
+        }
+        cek("9-acik-kart")
+        bas("bilemedim")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        sekme("Odalar")
+        cek("10-odalar-bos")
+        bas("odaKur")
+        yaz("odaMetni", "Test odası")
+        bas("odaGonder")
+        let oda = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Test odası'")).firstMatch
+        XCTAssertTrue(oda.waitForExistence(timeout: 20))
+        // Kendi odasına yeniden katılamaz
+        oda.tap()
+        XCTAssertTrue(app.staticTexts["odaKodu"].waitForExistence(timeout: 10))
+        let kod = app.staticTexts["odaKodu"].label
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        bas("odaKatil")
+        yaz("odaMetni", kod)
+        bas("odaGonder")
+        XCTAssertTrue(app.staticTexts["Zaten bu odadasın"].waitForExistence(timeout: 10))
+        app.buttons["Vazgeç"].tap()
+
+        addUIInterruptionMonitor(withDescription: "bildirim izni") { u in
+            for ad in ["Allow", "İzin Ver"] where u.buttons[ad].exists { u.buttons[ad].tap(); return true }
+            return false
+        }
+        sekme("Sayaç")
+        bas("sayacBasla")
+        XCTAssertTrue(app.buttons["sayacDur"].waitForExistence(timeout: 5))
+        sleep(3)
+        app.staticTexts["sure"].tap()
+        cek("11-sayac")
+        // Dynamic Island: ana ekrana çıkınca küçük, basılı tutunca büyük görünür
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        ekran("23-ada")
+        let yay = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        yay.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.2)
+        sleep(1)
+        ekran("24-ada-acik")
+        app.activate()
+        XCTAssertTrue(app.buttons["sayacDur"].waitForExistence(timeout: 10))
+        sekme("Odalar")
+        oda.tap()
+        XCTAssertTrue(app.staticTexts["odaKodu"].waitForExistence(timeout: 10))
+        sleep(2)
+        cek("12-oda")
+        bas("odadanAyril")
+        app.buttons["Ayrıl"].tap()
+        XCTAssertTrue(app.buttons["odaKur"].waitForExistence(timeout: 20))
+        XCTAssertFalse(oda.exists)
+
+        sekme("Sayaç")
+        bas("sayacBitir")
+        XCTAssertTrue(app.buttons["sayacBasla"].waitForExistence(timeout: 5))
+        cek("13-sayac-bitti")
+        sekme("Profil")
+        cek("14-profil")
+    }
+
+    private func yaz(_ id: String, _ metin: String) {
+        let a = app.textFields[id]
+        XCTAssertTrue(a.waitForExistence(timeout: 10), id)
+        a.tap()
+        a.typeText(metin)
+    }
+}

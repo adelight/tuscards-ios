@@ -1,0 +1,10 @@
+ios/Uygulama/Veri/
+ios/Uygulama/Info.plist
+ios/Uygulama/Gorseller.xcassets/AppIcon.appiconset/ikon-1024.png
+ios/*.xcodeproj/
+.build/
+*.ipa
+.DS_Store
+ios/Canli/Info.plist
+sonuc/
+sonuc.sifreli

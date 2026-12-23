@@ -1,0 +1,125 @@
+# Bu dosyaların aslı gizli repodadır (acik/), scripts/acik-repo.sh kopyalar.
+# Build numarası eski repodaki 16. sürümden devam eder: çalışma sayısı + 16.
+# test-17, test-18… etiketi uygulamayı imzalayıp TestFlight'a yükler.
+# Kontrol ve bekleme ucuz Linux makinesinde yapılır, macOS yalnızca derler.
+name: TestFlight
+on:
+  push:
+    tags: ["test-*"]
+permissions:
+  contents: write
+concurrency:
+  group: testflight
+  cancel-in-progress: true
+env:
+  TEAM_ID: ${{ secrets.TEAM_ID }}
+  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+  ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mesaj: ${{ steps.k.outputs.mesaj }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: k
+        run: |
+          DURUM=0
+          M=$(node scripts/testflight.js kontrol) || DURUM=$?
+          echo "$M"
+          echo "mesaj=$M" >> "$GITHUB_OUTPUT"
+          exit $DURUM
+  yukle:
+    needs: kontrol
+    # macos-26 makineleri sırada takılabiliyor; Apple iOS 26 SDK istediği için burada Xcode 26 seçilir
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Soruları al
+        env: { SORU_ANAHTARI: "${{ secrets.SORU_ANAHTARI }}" }
+        run: bash scripts/paket-al.sh
+      - name: Hazırla
+        run: |
+          set -euo pipefail
+          mkdir -p sonuc
+          X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$X/Contents/Developer"
+          { ls -d /Applications/Xcode*.app; xcodebuild -showsdks | grep -i iphoneos; } | tee sonuc/xcode.txt
+          xcodebuild -version | tee sonuc/ortam.txt
+          # Xcode 26 gölgelendirici derleyicisini ayrı indirtir (Mercek.metal)
+          xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+          node scripts/ios-veri.js
+          sips -z 1024 1024 simgeler/ikon-512.png --out ios/Uygulama/Gorseller.xcassets/AppIcon.appiconset/ikon-1024.png
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet xcodegen
+          cd ios && xcodegen
+      # Arşiv imzasız alınır, imza dışa aktarırken atılır: böylece kayıtlı telefon ya da geliştirici sertifikası gerekmez
+      - name: Derle
+        run: |
+          xcodebuild archive -project ios/TUS.xcodeproj -scheme TUS -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath TUS.xcarchive \
+            CURRENT_PROJECT_VERSION=$((GITHUB_RUN_NUMBER + 16)) CODE_SIGNING_ALLOWED=NO > sonuc/derleme.txt 2>&1
+          plutil -p TUS.xcarchive/Products/Applications/TUS.app/Info.plist > sonuc/bilgi.txt
+      - name: İmzala ve yükle
+        run: |
+          set -euo pipefail
+          P8="$RUNNER_TEMP/anahtar.p8"
+          trap 'rm -f "$P8"' EXIT
+          node scripts/testflight.js anahtar "$P8"
+          cat > secenek.plist <<P
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>destination</key><string>upload</string>
+          <key>signingStyle</key><string>automatic</string>
+          <key>teamID</key><string>$(echo $TEAM_ID)</string>
+          <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          P
+          plutil -lint secenek.plist
+          xcodebuild -exportArchive -archivePath TUS.xcarchive -exportPath cikti -exportOptionsPlist secenek.plist \
+            -allowProvisioningUpdates -authenticationKeyPath "$P8" \
+            -authenticationKeyID "$(echo $ASC_KEY_ID)" -authenticationKeyIssuerID "$(echo $ASC_ISSUER_ID)" > sonuc/yukleme.txt 2>&1
+      # Repo herkese açık: günlükler yalnızca şifreli çıkar
+      - name: Sonucu şifrele
+        if: always()
+        env: { SORU_ANAHTARI: "${{ secrets.SORU_ANAHTARI }}" }
+        run: mkdir -p sonuc && bash scripts/sonuc.sh sifrele
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: sonuc, path: sonuc.sifreli, retention-days: 1 }
+  davet:
+    needs: [kontrol, yukle]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: needs.yukle.result != 'skipped'
+        continue-on-error: true
+        with: { name: sonuc }
+      - name: Sonucu aç
+        env: { SORU_ANAHTARI: "${{ secrets.SORU_ANAHTARI }}" }
+        run: if [ -f sonuc.sifreli ]; then bash scripts/sonuc.sh ac; fi
+      - name: Testçiyi ekle
+        if: needs.yukle.result == 'success'
+        run: mkdir -p sonuc && set -o pipefail && node scripts/testflight.js davet $((GITHUB_RUN_NUMBER + 16)) | tee sonuc/davet.txt
+      - name: Sonucu dala yaz
+        if: always()
+        env:
+          SORU_ANAHTARI: ${{ secrets.SORU_ANAHTARI }}
+          GH_TOKEN: ${{ github.token }}
+          MESAJ: ${{ needs.kontrol.outputs.mesaj }}
+        run: |
+          set -euo pipefail
+          mkdir -p sonuc && cd sonuc
+          echo "kontrol=${{ needs.kontrol.result }} yukle=${{ needs.yukle.result }} davet=${{ job.status }} $GITHUB_REF_NAME $GITHUB_SHA" > durum.txt
+          echo "$MESAJ" > kontrol.txt
+          cat derleme.txt yukleme.txt 2>/dev/null | grep -E 'error|warning:|\*\* |Upload|Progress' | sort -u | head -n 80 > ozet.txt || true
+          for f in derleme yukleme; do [ -f $f.txt ] && tail -n 200 $f.txt > son-$f.txt && rm $f.txt; done || true
+          cd .. && bash scripts/sonuc.sh yaz

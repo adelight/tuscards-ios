@@ -1,0 +1,26 @@
+# durum-1, durum-2… etiketi: yüklemeden, yalnızca Apple'daki build ve grup durumunu, çökme kayıtlarını sorar (Linux, ucuz)
+name: TestFlight durumu
+on:
+  push:
+    tags: ["durum-*"]
+permissions:
+  contents: write
+jobs:
+  durum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SORU_ANAHTARI: ${{ secrets.SORU_ANAHTARI }}
+      GH_TOKEN: ${{ github.token }}
+      TEAM_ID: ${{ secrets.TEAM_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir sonuc
+          node scripts/testflight.js durum > sonuc/kontrol.txt || true
+          node scripts/testflight.js cokme > sonuc/cokme.txt || true
+          echo "bitti $GITHUB_REF_NAME $GITHUB_SHA" > sonuc/durum.txt
+          bash scripts/sonuc.sh yaz

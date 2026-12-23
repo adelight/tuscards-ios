@@ -1,0 +1,13 @@
+{
+  "name": "tus-kartlari",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node src/sunucu.js",
+    "kontrol": "node scripts/kontrol.js",
+    "test": "node --test",
+    "ios-veri": "node scripts/ios-veri.js"
+  }
+}

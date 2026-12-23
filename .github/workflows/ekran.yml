@@ -1,0 +1,69 @@
+# ekran-1, ekran-2… etiketi uygulamayı simülatörde gezer; ekran-3-testMenu yalnızca o testi çalıştırır.
+# Görüntüler ve günlükler şifreli olarak derleme-sonucu dalına yazılır.
+name: Ekran testleri
+on:
+  push:
+    tags: ["ekran-*"]
+permissions:
+  contents: write
+concurrency:
+  group: iphone
+  cancel-in-progress: true
+jobs:
+  ekran:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Soruları al
+        env: { SORU_ANAHTARI: "${{ secrets.SORU_ANAHTARI }}" }
+        run: bash scripts/paket-al.sh
+      - name: Hazırla
+        run: |
+          set -euo pipefail
+          mkdir -p sonuc
+          X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$X/Contents/Developer"
+          { xcodebuild -version; node --version; } | tee sonuc/ortam.txt
+          # Xcode 26 gölgelendirici derleyicisini ayrı indirtir (Mercek.metal)
+          xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+          node scripts/ios-veri.js
+          sips -z 1024 1024 simgeler/ikon-512.png --out ios/Uygulama/Gorseller.xcassets/AppIcon.appiconset/ikon-1024.png
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet xcodegen
+          cd ios && xcodegen
+      - name: Ekranları gez
+        run: |
+          set -euo pipefail
+          SIM=$(xcrun simctl list devices available -j | node -e '
+            const d = JSON.parse(require("fs").readFileSync(0)).devices;
+            const l = Object.entries(d).filter(([k]) => k.includes("iOS")).sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true }))
+              .flatMap(([, v]) => v).filter((x) => /^iPhone/.test(x.name));
+            console.log((l.find((x) => /Pro$/.test(x.name)) ?? l[0]).udid)')
+          # Test, gerçek siteye değil bu makinedeki geçici sunucuya bağlanır
+          VERI="$RUNNER_TEMP/veri" ILERLEME="$RUNNER_TEMP/ilerleme.json" DENEME_KODU=123456 PORT=4100 node src/sunucu.js > sonuc/sunucu.txt 2>&1 &
+          curl -sf --retry 20 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:4100/api/katalog
+          DURUM=0
+          # ekran-18-testMenu gibi bir etiket yalnızca o testi çalıştırır
+          TEK=$(echo "$GITHUB_REF_NAME" | cut -s -d- -f3)
+          xcodebuild test ${TEK:+-only-testing:EkranTestleri/EkranTestleri/$TEK} -project ios/TUS.xcodeproj -scheme TUS -destination "id=$SIM" -derivedDataPath cikti \
+            -resultBundlePath test.xcresult CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > sonuc/derleme.txt 2>&1 || DURUM=$?
+          xcrun xcresulttool export attachments --path test.xcresult --output-path sonuc/ekran || true
+          exit $DURUM
+      - name: Sonucu dala yaz
+        if: always()
+        env:
+          SORU_ANAHTARI: ${{ secrets.SORU_ANAHTARI }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p sonuc
+          echo "${{ job.status }} $GITHUB_REF_NAME $GITHUB_SHA" > sonuc/durum.txt
+          if [ -f sonuc/derleme.txt ]; then
+            grep -E 'error:|warning:|\*\* |Test Case|XCTAssert' sonuc/derleme.txt | sort -u > sonuc/ozet.txt || true
+            tail -n 300 sonuc/derleme.txt > sonuc/son.txt
+            rm sonuc/derleme.txt
+          fi
+          bash scripts/sonuc.sh yaz

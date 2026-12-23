@@ -1,0 +1,1 @@
+kontrol=success yukle=success davet=success test-18-intel 1f5054bc8144c73b29638eb839810a9d205823d9

@@ -125,6 +125,43 @@ struct AnaDugme: ButtonStyle {
     }
 }
 
+/// AnaDugme'nin camlısı: renkler ve kenar aynı, altından geçen kart camda kırılır
+struct CamDugme: ButtonStyle {
+    @Environment(\.isEnabled) private var acik
+    let dolgu: Color
+    let renk: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(renk)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .modifier(CamKutu(dolgu: dolgu, kenar: renk.opacity(0.3), canli: acik))
+            .contentShape(Rectangle())
+            .opacity(acik ? 1 : 0.35)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+    }
+}
+
+private struct CamKutu: ViewModifier {
+    let dolgu: Color
+    let kenar: Color
+    let canli: Bool
+
+    func body(content: Content) -> some View {
+        let sekil = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        if #available(iOS 26.0, *) {
+            content.kutu(dolgu, kenar).glassEffect(.regular.interactive(canli), in: sekil)
+        } else {
+            content.kutu(dolgu, kenar).background(.ultraThinMaterial, in: sekil)
+        }
+    }
+}
+
 /// 3725 → "1 sa 2 dk"
 func sureYazi(_ sn: Int) -> String {
     let dk = sn / 60

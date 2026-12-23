@@ -73,19 +73,18 @@ struct CalismaEkrani: View {
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 12) {
                 Button { cevapla(true) } label: { yazi("Bildim", "\(depo.gunSonra(k.id)) gün sonra hatırlat") }
-                    .buttonStyle(AnaDugme(dolgu: .yesilDolgu, renk: .yesil))
+                    .buttonStyle(CamDugme(dolgu: .yesilDolgu, renk: .yesil))
                     .disabled(!o.bildimSecilebilir)
                     .accessibilityIdentifier("bildim")
                     .modifier(DugmeVurgusu(c: cekim, sag: false))
                 Button { cevapla(false) } label: { yazi("Bilemedim", "Tur sonunda hatırlat") }
-                    .buttonStyle(AnaDugme(dolgu: .kirmiziDolgu, renk: .kirmizi))
+                    .buttonStyle(CamDugme(dolgu: .kirmiziDolgu, renk: .kirmizi))
                     .disabled(!o.acildi)
                     .accessibilityIdentifier("bilemedim")
                     .modifier(DugmeVurgusu(c: cekim, sag: true))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(Color.arka)
         }
         .overlay { KoseIsigi(c: cekim) }
         .sensoryFeedback(.selection, trigger: d.acilan)

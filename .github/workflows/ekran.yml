@@ -1,5 +1,5 @@
-# ekran-1, ekran-2… etiketi uygulamayı simülatörde gezer; ekran-3-testMenu yalnızca o testi çalıştırır.
-# Görüntüler ve günlükler şifreli olarak derleme-sonucu dalına yazılır.
+# ekran-1, ekran-2… etiketi uygulamayı simülatörde gezer; ekran-3-testMenu yalnızca o testi, ekran-3-testMenu+testHesap ikisini çalıştırır.
+# Görüntüler ve günlükler şifreli olarak sonuc-<etiket> dalına yazılır.
 name: Ekran testleri
 on:
   push:
@@ -7,7 +7,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: iphone
+  group: ${{ github.ref }}
   cancel-in-progress: true
 jobs:
   ekran:
@@ -48,7 +48,7 @@ jobs:
           DURUM=0
           # ekran-18-testMenu gibi bir etiket yalnızca o testi çalıştırır
           TEK=$(echo "$GITHUB_REF_NAME" | cut -s -d- -f3)
-          xcodebuild test ${TEK:+-only-testing:EkranTestleri/EkranTestleri/$TEK} -project ios/TUS.xcodeproj -scheme TUS -destination "id=$SIM" -derivedDataPath cikti \
+          xcodebuild test $(for t in ${TEK//+/ }; do echo "-only-testing:EkranTestleri/EkranTestleri/$t"; done) -project ios/TUS.xcodeproj -scheme TUS -destination "id=$SIM" -derivedDataPath cikti \
             -resultBundlePath test.xcresult CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > sonuc/derleme.txt 2>&1 || DURUM=$?
           xcrun xcresulttool export attachments --path test.xcresult --output-path sonuc/ekran || true
           exit $DURUM

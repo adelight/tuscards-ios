@@ -1,0 +1,30 @@
+# anahtar-1… etiketi: Apple bildirim anahtarını sunucuya taşır. Yalnızca sunucudaki özel anahtarla (veri/apns/tasima.key) açılabilir,
+# alındıktan sonra anahtar dalı silinir. Günlüğe yalnızca biçim denetimi yazılır.
+name: Bildirim anahtarı
+on:
+  push:
+    tags: ["anahtar-*"]
+permissions:
+  contents: write
+jobs:
+  tasi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TEAM_ID: ${{ secrets.TEAM_ID }}
+      APNS_KEY_ID: ${{ secrets.APNS_KEY_ID }}
+      APNS_KEY_P8: ${{ secrets.APNS_KEY_P8 }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          D=$(mktemp -d)
+          for a in TEAM_ID APNS_KEY_ID APNS_KEY_P8; do [ -n "${!a}" ] && echo "$a var" || echo "$a YOK"; done | tee "$D/durum.txt"
+          node -e 'const e = process.env; process.stdout.write(JSON.stringify({ takim: e.TEAM_ID.trim(), kid: e.APNS_KEY_ID.trim(), p8: e.APNS_KEY_P8 }))' \
+            | openssl cms -encrypt -aes256 -binary -outform DER -out "$D/anahtar.cms" scripts/tasima.crt
+          cd "$D"
+          git init -q -b "$GITHUB_REF_NAME-sifreli"
+          git add -A
+          git -c user.name=derleme -c user.email=derleme@users.noreply.github.com commit -qm anahtar
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "$GITHUB_REF_NAME-sifreli"

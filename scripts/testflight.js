@@ -69,7 +69,8 @@ async function yetkiler(d) {
   ]) {
     if (acik.includes(attributes.capabilityType)) continue;
     await api(d, "bundleIdCapabilities", { type: "bundleIdCapabilities", attributes, relationships: { bundleId: { data: { type: "bundleIds", id: b.id } } } });
-    console.log(`Yetki açıldı: ${attributes.capabilityType}`);
+    // stdout tek satır kalmalı: testflight.yml onu GITHUB_OUTPUT'a yazar
+    console.error(`Yetki açıldı: ${attributes.capabilityType}`);
   }
 }
 

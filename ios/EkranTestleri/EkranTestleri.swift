@@ -446,6 +446,50 @@ final class EkranTestleri: XCTestCase {
         cek("44-oda-kur")
     }
 
+    /// İnternetsiz: çubuk görünür, kartlar çalışır, odalar kapanır; bağlanınca çubuk gider. Sonra yavaş bağlantıda gri yer tutucular
+    func testInternetsiz() {
+        continueAfterFailure = false
+        ac()
+        app.terminate()
+        app.launchEnvironment["KOPUK"] = "45"
+        app.launch()
+        XCTAssertTrue(app.buttons["bugunBasla"].waitForExistence(timeout: 30))
+        let cubuk = app.descendants(matching: .any)["baglantiCubugu"].firstMatch
+        XCTAssertTrue(cubuk.waitForExistence(timeout: 5), "internetsiz çubuğu yok")
+        cek("52-internetsiz-ana")
+        sekme("Odalar")
+        XCTAssertTrue(app.buttons["Kartlara git"].waitForExistence(timeout: 5))
+        sleep(1)
+        cek("53-internetsiz-odalar")
+        app.buttons["Kartlara git"].tap()
+        bas("bugunBasla")
+        XCTAssertTrue(app.buttons["bilemedim"].waitForExistence(timeout: 10))
+        cevabiAc()
+        cek("54-internetsiz-kart")
+        bas("bilemedim")
+        XCTAssertTrue(app.staticTexts["2 / 20"].waitForExistence(timeout: 5), "internetsiz kart geçmedi")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Yeniden bağlandın'")).firstMatch.waitForExistence(timeout: 60), "bağlanınca haber vermedi")
+        cek("55-baglandi")
+        for _ in 0..<10 where cubuk.exists { sleep(1) }
+        XCTAssertFalse(cubuk.exists, "çubuk kalkmadı")
+
+        app.terminate()
+        app.launchEnvironment["KOPUK"] = nil
+        app.launchEnvironment["YAVAS"] = "6"
+        app.launch()
+        sekme("Odalar")
+        let iskelet = app.descendants(matching: .any)["iskelet"].firstMatch
+        XCTAssertTrue(iskelet.waitForExistence(timeout: 5), "yer tutucu yok")
+        sleep(1)
+        cek("56-iskelet-kesfet")
+        bas("bolum-Şampiyonlar")
+        sleep(1)
+        cek("57-iskelet-kursu")
+        for _ in 0..<40 where iskelet.exists { sleep(1) }
+        XCTAssertFalse(iskelet.exists, "yer tutucu içerik gelince kalkmadı")
+    }
+
     /// Şifreli oda, arkadaşlık ve davet: karşı taraf sunucuya doğrudan konuşan ikinci bir hesaptır
     func testArkadas() {
         continueAfterFailure = false

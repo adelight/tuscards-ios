@@ -27,6 +27,8 @@ extension Color {
     static let arkaTers = iki(0xFFFFFF, 0x000000)
     /// Tek vurgu rengi yazının rengidir: koyuda beyaz, açıkta siyah. Yeşil ve kırmızı yalnızca doğru/yanlış anlatır
     static let vurguDolgu = iki(0x000000, 0xFFFFFF, acikA: 0.06, koyuA: 0.12)
+    /// Yüklenirken içeriğin yerini tutan gri
+    static let iskelet = iki(0x000000, 0xFFFFFF, acikA: 0.08, koyuA: 0.13)
     static let kirmizi = iki(0xC62828, 0xFF7474)
     static let kirmiziDolgu = iki(0xE53935, 0xD04141, acikA: 0.10, koyuA: 0.24)
     static let yesil = iki(0x1B7A34, 0x6BCA79)

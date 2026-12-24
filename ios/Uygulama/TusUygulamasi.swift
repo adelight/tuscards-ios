@@ -51,10 +51,22 @@ private struct Kok: View {
     @State private var sifirla = false
 
     var body: some View {
+        let girisli = hesap.hesap?.ad != nil
+        VStack(spacing: 0) {
+            BaglantiCubugu(girisli: girisli)
+            asama.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Color.arka)
+        .alert("Bir sorun oldu", isPresented: Binding(get: { depo.uyari != nil }, set: { if !$0 { depo.uyari = nil } })) {
+            Button("Tamam", role: .cancel) {}
+        } message: { Text(depo.uyari ?? "") }
+    }
+
+    private var asama: some View {
         Group {
             switch depo.asama {
             case .yukleniyor:
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                AnaIskelet()
             case .hata(let m):
                 ContentUnavailableView("Açılamadı", systemImage: "exclamationmark.triangle", description: Text(m))
             case .kayitBozuk:
@@ -63,10 +75,6 @@ private struct Kok: View {
                 if hesap.hesap?.ad != nil { Sekmeler() } else { GirisEkrani() }
             }
         }
-        .background(Color.arka)
-        .alert("Bir sorun oldu", isPresented: Binding(get: { depo.uyari != nil }, set: { if !$0 { depo.uyari = nil } })) {
-            Button("Tamam", role: .cancel) {}
-        } message: { Text(depo.uyari ?? "") }
     }
 
     private var bozuk: some View {
@@ -133,6 +141,11 @@ private struct Sekmeler: View {
             }
         }
         .onOpenURL { if $0.host() == "sayac" { g.sec(.sayac) } }
+        // Bağlantı gelir gelmez biriken ilerleme gider
+        .onChange(of: Ag.ortak.bagli) {
+            guard Ag.ortak.bagli else { return }
+            Task { await hesap.esitle(depo); await odalar.bildir(depo) }
+        }
         // Açılışta hemen, sonra her değişiklikten 10 saniye sonra eşitlenir
         .task { await hesap.esitle(depo) }
         .task(id: depo.degisim) {

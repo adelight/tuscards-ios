@@ -27,7 +27,7 @@ struct ArkadaslarEkrani: View {
                             liste(oda == nil ? "Arkadaşların" : "Davet et", l.arkadaslar) { arkadas($0) }
                         }
                         if !l.giden.isEmpty { liste("Cevap bekleyenler", l.giden) { giden($0) } }
-                    } else if hata == nil { ProgressView().frame(maxWidth: .infinity) }
+                    } else if hata == nil { KisiIskeleti() }
                     if let oda {
                         VStack(alignment: .leading, spacing: 8) {
                             ShareLink(item: "TUS çalışma odama katıl. Uygulamada Odalar → Kodla katıl: \(oda.kod)" + (oda.sifreli ? " (şifreyi bana sor)" : "")) {

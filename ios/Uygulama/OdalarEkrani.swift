@@ -7,7 +7,7 @@ struct OdalarEkrani: View {
         var id: Self { self }
     }
     /// Bunlardan biri değişince liste yeniden istenir
-    private struct Istenen: Equatable { var acik: Bool; var bolum: Bolum; var ara: String; var donem: Donem }
+    private struct Istenen: Equatable { var acik: Bool; var bagli: Bool; var bolum: Bolum; var ara: String; var donem: Donem }
 
     @Environment(Depo.self) private var depo
     @Environment(OdaDepo.self) private var odalar
@@ -18,7 +18,8 @@ struct OdalarEkrani: View {
     @State private var ara = ""
     @State private var donem = Donem.hafta
     @State private var acikOdalar: [AcikOda]?
-    @State private var sampiyonlar: [Sampiyon]?
+    /// Dönem değişince eskisi elde durur ki geri dönünce beklenmesin
+    @State private var sampiyonlar: [Donem: [Sampiyon]] = [:]
     @State private var hata: String?
     /// Kurulan ya da girilen oda, sayfa kapanınca açılır
     @State private var acilacak: String?
@@ -26,10 +27,10 @@ struct OdalarEkrani: View {
 
     var body: some View {
         @Bindable var g = g
-        let acik = g.onde && g.sekme == .odalar
+        let acik = g.onde && g.sekme == .odalar, bagli = Ag.ortak.bagli
         NavigationStack(path: $g.odaYolu) {
             ScrollView {
-                VStack(spacing: 20) {
+                if !bagli { internetYok } else { VStack(spacing: 20) {
                     BolumSecici(secili: $bolum) { bolumSecildi = true; araniyor = false }
                     if let h = hata ?? odalar.baglantiHatasi {
                         Label(h, systemImage: "wifi.slash").font(.footnote).foregroundStyle(Color.kirmizi)
@@ -39,10 +40,10 @@ struct OdalarEkrani: View {
                     switch bolum {
                     case .kesfet: kesfet
                     case .benim: benim
-                    case .sampiyonlar: SampiyonListesi(liste: sampiyonlar, donem: $donem)
+                    case .sampiyonlar: SampiyonListesi(liste: sampiyonlar[donem], donem: $donem)
                     }
                 }
-                .padding(16)
+                .padding(16) }
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable { await tazele() }
@@ -56,6 +57,7 @@ struct OdalarEkrani: View {
                                 if odalar.arkadaslar?.gelen.isEmpty == false { Circle().fill(Color.kirmizi).frame(width: 9, height: 9).offset(x: 4, y: -4) }
                             }
                     }
+                    .disabled(!bagli)
                     .accessibilityLabel(odalar.arkadaslar?.gelen.isEmpty == false ? "Arkadaşlar, bekleyen istek var" : "Arkadaşlar")
                     .accessibilityIdentifier("arkadaslar")
                 }
@@ -77,10 +79,13 @@ struct OdalarEkrani: View {
         }
         // Odası olan kendi odalarıyla, olmayan açık odalarla başlar
         .onChange(of: acik) { if acik, !bolumSecildi, !odalar.odalar.isEmpty { bolum = .benim } }
-        .onChange(of: donem) { sampiyonlar = nil }
+        .onChange(of: bagli) {
+            hata = nil
+            if !bagli { sayfa = nil; g.odaYolu = [] }
+        }
         // Sekme açıkken tazelenir, başka sekmeye geçince durur
-        .task(id: Istenen(acik: acik, bolum: bolum, ara: ara, donem: donem)) {
-            guard acik else { return }
+        .task(id: Istenen(acik: acik, bagli: bagli, bolum: bolum, ara: ara, donem: donem)) {
+            guard acik, bagli else { return }
             if bolum == .kesfet, acikOdalar != nil, !ara.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
             while !Task.isCancelled {
                 await tazele()
@@ -99,11 +104,22 @@ struct OdalarEkrani: View {
                 if !Task.isCancelled { withAnimation(.snappy) { acikOdalar = l } }
             case .sampiyonlar:
                 let l = try await odalar.sampiyonlar(donem, depo)
-                if !Task.isCancelled { withAnimation(.snappy) { sampiyonlar = l } }
+                if !Task.isCancelled { withAnimation(.snappy) { sampiyonlar[donem] = l } }
             case .benim: break
             }
             hata = nil
         } catch is CancellationError {} catch { if !Task.isCancelled { hata = error.localizedDescription } }
+    }
+
+    private var internetYok: some View {
+        ContentUnavailableView {
+            Label("Odalar için internet gerekli", systemImage: "wifi.slash")
+        } description: {
+            Text("Kartların internetsiz de çalışır. Bağlanınca odalar kendiliğinden gelir.")
+        } actions: {
+            Button("Kartlara git") { g.sec(.kartlar) }.buttonStyle(KapsulDugme())
+        }
+        .padding(.top, 80)
     }
 
     // MARK: Keşfet
@@ -155,7 +171,7 @@ struct OdalarEkrani: View {
                             .font(.subheadline).foregroundStyle(Color.soluk).frame(maxWidth: .infinity).padding(.vertical, 28)
                     }
                 } else if hata == nil {
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 28)
+                    OdaIskeleti()
                 }
             }
         }
@@ -174,7 +190,7 @@ struct OdalarEkrani: View {
 
     private var benim: some View {
         VStack(spacing: 12) {
-            if odalar.odalar.isEmpty {
+            if odalar.odalar.isEmpty, !odalar.yuklendi, odalar.baglantiHatasi == nil { OdaIskeleti(adet: 2) } else if odalar.odalar.isEmpty {
                 ContentUnavailableView("Henüz bir odan yok", systemImage: "person.3",
                                        description: Text("Oda kur, arkadaşının davetiyle gir ya da Keşfet'ten bir odaya katıl."))
                     .padding(.vertical, 24)
@@ -440,7 +456,7 @@ private struct SampiyonListesi: View {
                 Text("Açık odalardakiler ve senin odalarındakiler sıralanır.")
                     .font(.footnote).foregroundStyle(Color.soluk)
             } else {
-                ProgressView().padding(.vertical, 60)
+                KursuIskeleti()
             }
         }
     }

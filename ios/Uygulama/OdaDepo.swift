@@ -93,6 +93,8 @@ final class OdaDepo {
     private(set) var davetler: [Davet] = []
     private(set) var arkadaslar: Arkadaslar?
     private(set) var baglantiHatasi: String?
+    /// Bu açılışta sunucudan bir kez geldi mi
+    private(set) var yuklendi = false
 
     /// Uygulama önde mi ve bir kart destesi açık mı; çevrimiçi noktası bunlardan çıkar
     var acik = true
@@ -139,6 +141,7 @@ final class OdaDepo {
         let y = try await Sunucu.gonder("oda/\(`is`)", istek, Yanit.self)
         odalar = y.odalar
         davetler = y.davetler
+        yuklendi = true
         odadaMi = !odalar.isEmpty
         baglantiHatasi = nil
         return y.kod
@@ -150,13 +153,14 @@ final class OdaDepo {
         odalar = []
         davetler = []
         arkadaslar = nil
+        yuklendi = false
         odadaMi = false
         baglantiHatasi = nil
     }
 
     /// Durumunu bildirir ve odaları tazeler. Odası olmayan yalnızca Odalar sekmesindeyken sorar: davet gelmiş olabilir
     func bildir(_ depo: Depo, zorla: Bool = false) async {
-        guard odadaMi || zorla else { return }
+        guard Ag.ortak.bagli, odadaMi || zorla else { return }
         do { try await gonder("durum", Istek(uye: uye(depo))) } catch is CancellationError {} catch {
             baglantiHatasi = error.localizedDescription
         }

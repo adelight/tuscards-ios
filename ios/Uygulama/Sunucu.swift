@@ -22,6 +22,11 @@ enum Sunucu {
 
     @MainActor
     static func gonder<I: Encodable, Y: Decodable>(_ yol: String, _ istek: I, _ tur: Y.Type) async throws -> Y {
+        #if DEBUG
+        // Test: YAVAS=saniye her isteği bekletir ki yükleniyor görünümü yakalansın
+        if let sn = ProcessInfo.processInfo.environment["YAVAS"].flatMap(Double.init) { try await Task.sleep(for: .seconds(sn)) }
+        if Ag.ortak.zorlaKopuk { throw SunucuHatasi(kod: 0, mesaj: "Sunucuya ulaşılamadı. İnternetini kontrol et.") }
+        #endif
         var r = URLRequest(url: adres.appending(path: "api/\(yol)"), timeoutInterval: 15)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "content-type")

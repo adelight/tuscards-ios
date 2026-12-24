@@ -1,12 +1,19 @@
 import SwiftUI
 import TusCekirdek
 
+private enum ProfilBolumu: String, SayfaBolumu {
+    case profilim = "Profilim", arkadaslar = "Arkadaşlar"
+    var id: Self { self }
+    var resim: String { switch self { case .profilim: "person"; case .arkadaslar: "person.2" } }
+}
+
 struct ProfilEkrani: View {
     @Environment(Depo.self) private var depo
     @Environment(HesapDepo.self) private var hesap
     @Environment(OdaDepo.self) private var odalar
     @Environment(Gezinti.self) private var g
     @State private var duzenle = false
+    @State private var bolum = ProfilBolumu.profilim
 
     var body: some View {
         let acik = g.onde && g.sekme == .profil && Ag.ortak.bagli
@@ -14,11 +21,16 @@ struct ProfilEkrani: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    kimlik
-                    ArkadasPaneli()
-                    seri
-                    toplamlar(calisilan.values.reduce(0, +))
-                    dersler(calisilan)
+                    BolumSecici(secili: $bolum, nokta: odalar.arkadaslar?.gelen.isEmpty == false ? .arkadaslar : nil)
+                    switch bolum {
+                    case .profilim:
+                        kimlik
+                        seri
+                        toplamlar(calisilan.values.reduce(0, +))
+                        dersler(calisilan)
+                    case .arkadaslar:
+                        ArkadasPaneli().padding(.top, 4)
+                    }
                 }
                 .padding(16)
             }

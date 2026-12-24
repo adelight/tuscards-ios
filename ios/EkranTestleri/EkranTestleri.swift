@@ -562,6 +562,9 @@ final class EkranTestleri: XCTestCase {
 
         // Gelen istek Profil sayfasında kabul edilir
         sekme("Profil")
+        sleep(1)
+        cek("63-profil-istek-var")
+        bas("bolum-Arkadaşlar")
         XCTAssertTrue(app.buttons["kabul-dr_ada"].waitForExistence(timeout: 10))
         sleep(1)
         cek("47-istek")
@@ -674,6 +677,10 @@ final class EkranTestleri: XCTestCase {
         cek("13-sayac-bitti")
         sekme("Profil")
         cek("14-profil")
+        bas("bolum-Arkadaşlar")
+        XCTAssertTrue(app.textFields["arkadasAdi"].waitForExistence(timeout: 5))
+        sleep(1)
+        cek("64-arkadaslar-bos")
     }
 
     private func yaz(_ id: String, _ metin: String) {

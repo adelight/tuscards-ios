@@ -44,7 +44,6 @@ struct ArkadasPaneli: View {
     @State private var bilgi: String?
     @State private var bekle = false
     @State private var davetli: Set<Int> = []
-    @State private var hepsi = false
     @State private var bakilan: Kisi?
 
     var body: some View {
@@ -53,13 +52,13 @@ struct ArkadasPaneli: View {
             if let l = odalar.arkadaslar {
                 if !l.gelen.isEmpty { liste("Gelen istekler", l.gelen) { gelen($0) } }
                 if l.arkadaslar.isEmpty {
-                    Text("Henüz arkadaşın yok. Kullanıcı adını yazıp ekle ya da odadaki birine dokun.")
-                        .font(.subheadline).foregroundStyle(Color.soluk)
+                    if l.gelen.isEmpty {
+                        ContentUnavailableView("Henüz arkadaşın yok", systemImage: "person.2",
+                                               description: Text("Kullanıcı adını yazıp ekle ya da odada birinin ismine dokun."))
+                            .padding(.vertical, 24)
+                    }
                 } else {
-                    // Uzun liste profili aşağı itmesin
-                    let kisa = oda == nil && !hepsi && l.arkadaslar.count > 6
-                    liste(oda == nil ? "Arkadaşların" : "Davet et", kisa ? Array(l.arkadaslar.prefix(5)) : l.arkadaslar) { arkadas($0) }
-                    if kisa { Button("\(l.arkadaslar.count) arkadaşın hepsini göster") { withAnimation(.snappy) { hepsi = true } }.font(.footnote.weight(.semibold)) }
+                    liste(oda == nil ? "Arkadaşların" : "Davet et", l.arkadaslar) { arkadas($0) }
                 }
                 if !l.giden.isEmpty { liste("Cevap bekleyenler", l.giden) { giden($0) } }
                 if oda == nil, !l.arkadaslar.isEmpty {

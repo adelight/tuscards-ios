@@ -1,0 +1,1 @@
+kontrol=success yukle=success davet=success test-21-intel 0629ae60b7c275d490cbc63ed171d5daa0fba39f

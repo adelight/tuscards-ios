@@ -494,8 +494,9 @@ final class EkranTestleri: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 / 20"].waitForExistence(timeout: 5), "internetsiz kart geçmedi")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Yeniden bağlandın'")).firstMatch.waitForExistence(timeout: 60), "bağlanınca haber vermedi")
+        sleep(1)
         cek("55-baglandi")
-        for _ in 0..<10 where cubuk.exists { sleep(1) }
+        for _ in 0..<20 where cubuk.exists { sleep(1) }
         XCTAssertFalse(cubuk.exists, "çubuk kalkmadı")
 
         app.terminate()

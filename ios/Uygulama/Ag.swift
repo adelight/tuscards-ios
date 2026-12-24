@@ -15,12 +15,15 @@ final class Ag {
     /// Test, bağlantıyı koparabilsin
     @ObservationIgnored private(set) var zorlaKopuk = false
 
+    @ObservationIgnored private var gosterim = 3.0
+
     private init() {
         #if DEBUG
         // KOPUK=saniye: açılıştan sonra o kadar süre internet yokmuş gibi davranır
         if let sn = ProcessInfo.processInfo.environment["KOPUK"].flatMap(Double.init) {
             zorlaKopuk = true
             bagli = false
+            gosterim = 8 // test yavaş makinede de yakalasın
             Task {
                 try? await Task.sleep(for: .seconds(sn))
                 zorlaKopuk = false
@@ -43,10 +46,13 @@ final class Ag {
             if !var_ { try? await Task.sleep(for: .seconds(1)) }
             guard !Task.isCancelled else { return }
             withAnimation(.snappy(duration: 0.35)) { bagli = var_; yeniBaglandi = var_ }
-            guard var_ else { return }
-            try? await Task.sleep(for: .seconds(2.5))
-            if !Task.isCancelled { withAnimation(.snappy(duration: 0.35)) { yeniBaglandi = false } }
         }
+    }
+
+    /// Süre yazı ekrana gelince başlar; o an ekran takılsa da okunacak kadar kalır
+    func baglandiGoster() async {
+        try? await Task.sleep(for: .seconds(gosterim))
+        if !Task.isCancelled { withAnimation(.snappy(duration: 0.35)) { yeniBaglandi = false } }
     }
 }
 
@@ -75,6 +81,7 @@ struct BaglantiCubugu: View {
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .background { (ag.bagli ? Color.yesilDolgu : Color.vurguDolgu).ignoresSafeArea(edges: .top) }
             .transition(.move(edge: .top).combined(with: .opacity))
+            .task(id: ag.bagli) { if ag.bagli { await ag.baglandiGoster() } }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("baglantiCubugu")
         }

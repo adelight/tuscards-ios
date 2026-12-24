@@ -3,6 +3,7 @@ import TusCekirdek
 
 @main
 struct TusUygulamasi: App {
+    @UIApplicationDelegateAdaptor(Temsilci.self) private var temsilci
     @State private var depo = Depo()
     @State private var odalar = OdaDepo()
     @State private var hesap = HesapDepo()
@@ -139,6 +140,14 @@ private struct Sekmeler: View {
                 await odalar.bildir(depo)
                 try? await Task.sleep(for: .seconds(30))
             }
+        }
+        // Odası olan bildirim alabilir; izin ilk odada bir kez sorulur
+        .task(id: odalar.odalar.isEmpty) { await Bildirim.kaydol(sor: !odalar.odalar.isEmpty) }
+        .onChange(of: BildirimYolu.ortak.oda, initial: true) {
+            guard let kod = BildirimYolu.ortak.oda else { return }
+            BildirimYolu.ortak.oda = nil
+            g.sec(.odalar)
+            g.odaYolu = [kod]
         }
         .onOpenURL { if $0.host() == "sayac" { g.sec(.sayac) } }
         // Bağlantı gelir gelmez biriken ilerleme gider

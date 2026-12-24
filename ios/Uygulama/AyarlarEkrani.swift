@@ -7,6 +7,7 @@ struct AyarlarEkrani: View {
     @AppStorage("tema") private var tema = Tema.sistem
     @AppStorage("hatirlatma") private var hatirlatma = false
     @AppStorage("hatirlatmaDakika") private var dakika = 20 * 60
+    @AppStorage("odaBildirimi") private var odaBildirimi = true
     @State private var disari = false
     @State private var iceri = false
     @State private var gelen: Yedek?
@@ -30,6 +31,11 @@ struct AyarlarEkrani: View {
                         Stepper("Günlük hedef: \(depo.hedef) kart", value: Binding(get: { depo.hedef }, set: { depo.hedefKoy($0) }), in: 5...500, step: 5)
                         Toggle("Günlük hatırlatma", isOn: $hatirlatma).tint(.yazi.opacity(0.45))
                         if hatirlatma { DatePicker("Saat", selection: saat, displayedComponents: .hourAndMinute) }
+                    }
+                    Section {
+                        Toggle("Oda bildirimleri", isOn: $odaBildirimi).tint(.yazi.opacity(0.45)).accessibilityIdentifier("odaBildirimi")
+                    } footer: {
+                        Text("Odandaki biri günde 2, 4 ve 6 saati geçince ya da seni alkışlayınca haber gelir. Günde en çok 2 bildirim, 22.00-09.00 arası hiç gelmez. Her odayı ayrıca zilden kapatabilirsin.")
                     }
                     Section {
                         Button("Yedek al") { disari = true }
@@ -66,6 +72,15 @@ struct AyarlarEkrani: View {
             Button("Yine de çık", role: .destructive) { cik(zorla: true) }
             Button("Vazgeç", role: .cancel) {}
         } message: { Text("İnternet yokken çıkarsan henüz eşitlenmeyen cevapların kaybolur.") }
+        .onChange(of: odaBildirimi) {
+            Task {
+                guard odaBildirimi else { return await Bildirim.adresBildir(nil) }
+                if await Bildirim.izinIste() { await Bildirim.kaydol(sor: false) } else {
+                    odaBildirimi = false
+                    depo.uyari = "Bildirim izni kapalı. iPhone'da Ayarlar → Bildirimler → TUS yolundan açabilirsin."
+                }
+            }
+        }
         .onChange(of: hatirlatma) { Task { await kur() } }
         .onChange(of: dakika) { Task { await kur() } }
         .fileExporter(isPresented: $disari, document: YedekDosyasi(yedek: Yedek(ilerleme: depo.ilerleme, calisma: depo.calisma)),

@@ -63,6 +63,10 @@ jobs:
           xcodebuild archive -project ios/TUS.xcodeproj -scheme TUS -configuration Release \
             -destination 'generic/platform=iOS' -archivePath TUS.xcarchive \
             CURRENT_PROJECT_VERSION=$((GITHUB_RUN_NUMBER + 16)) CODE_SIGNING_ALLOWED=NO > sonuc/derleme.txt 2>&1
+          # Arşiv imzasız olduğu için bildirim yetkisi geçici bir imzayla yazılır; dışa aktarma onu gerçek imzaya taşır
+          A=TUS.xcarchive/Products/Applications/TUS.app
+          for e in $A/PlugIns/*.appex; do codesign -f -s - "$e"; done
+          codesign -f -s - --entitlements ios/Bildirim.entitlements "$A"
           plutil -p TUS.xcarchive/Products/Applications/TUS.app/Info.plist > sonuc/bilgi.txt
       - name: İmzala ve yükle
         run: |
@@ -82,9 +86,18 @@ jobs:
           </dict></plist>
           P
           plutil -lint secenek.plist
-          xcodebuild -exportArchive -archivePath TUS.xcarchive -exportPath cikti -exportOptionsPlist secenek.plist \
-            -allowProvisioningUpdates -authenticationKeyPath "$P8" \
-            -authenticationKeyID "$(echo $ASC_KEY_ID)" -authenticationKeyIssuerID "$(echo $ASC_ISSUER_ID)" > sonuc/yukleme.txt 2>&1
+          aktar() {
+            xcodebuild -exportArchive -archivePath TUS.xcarchive -exportPath "$1" -exportOptionsPlist "$2" \
+              -allowProvisioningUpdates -authenticationKeyPath "$P8" \
+              -authenticationKeyID "$(echo $ASC_KEY_ID)" -authenticationKeyIssuerID "$(echo $ASC_ISSUER_ID)" >> sonuc/yukleme.txt 2>&1
+          }
+          # Önce dosyaya aktarılır: bildirim yetkisi imzada yoksa yüklenmez
+          sed 's/<string>upload</<string>export</' secenek.plist > dene.plist
+          aktar dene dene.plist
+          unzip -q dene/*.ipa -d acilan
+          codesign -d --entitlements - --xml acilan/Payload/TUS.app 2>/dev/null | plutil -convert xml1 -o sonuc/yetki.txt -
+          grep -A1 aps-environment sonuc/yetki.txt | grep -q production || { echo "error: bildirim yetkisi imzada yok" >> sonuc/yukleme.txt; exit 1; }
+          aktar cikti secenek.plist
       # Repo herkese açık: günlükler yalnızca şifreli çıkar
       - name: Sonucu şifrele
         if: always()

@@ -614,10 +614,13 @@ private struct OdaEkrani: View {
                         let sirali = o.uyeler.sorted { ($0.toplam(donem, z.date), $1.ad) > ($1.toplam(donem, z.date), $0.ad) }
                         VStack(spacing: 0) {
                             ForEach(sirali) { u in
-                                Button { eklenecek = u } label: { uye(u, z.date).contentShape(Rectangle()) }
-                                    .buttonStyle(.plain)
-                                    .disabled(u.ben || arkadasMi(u))
-                                    .accessibilityHint(u.ben || arkadasMi(u) ? "" : "Arkadaş ekle")
+                                HStack(spacing: 0) {
+                                    Button { eklenecek = u } label: { uye(u, z.date).contentShape(Rectangle()) }
+                                        .buttonStyle(.plain)
+                                        .disabled(u.ben || arkadasMi(u))
+                                        .accessibilityHint(u.ben || arkadasMi(u) ? "" : "Arkadaş ekle")
+                                    alkis(u, calisti: u.toplam(.bugun, z.date) > 0)
+                                }
                                 if u.id != sirali.last?.id { Divider().overlay(Color.cizgi) }
                             }
                         }
@@ -635,7 +638,16 @@ private struct OdaEkrani: View {
                 .padding(16)
                 .navigationTitle(o.ad)
                 .sheet(isPresented: $davet) { ArkadaslarEkrani(oda: o) }
-                .toolbar { if o.herkese { ToolbarItem(placement: .primaryAction) { SikayetMenusu(kod: kod) } } }
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { dene { try await odalar.zil(kod, !o.zil, depo); if odalar.odalar.first(where: { $0.kod == kod })?.zil == true { await Bildirim.kaydol(sor: true) } } } label: {
+                            Image(systemName: o.zil ? "bell.fill" : "bell.slash").contentTransition(.symbolEffect(.replace))
+                        }
+                        .accessibilityLabel(o.zil ? "Oda bildirimleri açık" : "Oda bildirimleri kapalı")
+                        .accessibilityIdentifier("zil")
+                    }
+                    if o.herkese { ToolbarItem(placement: .primaryAction) { SikayetMenusu(kod: kod) } }
+                }
             }
         }
         .refreshable { await odalar.bildir(depo) }
@@ -655,6 +667,32 @@ private struct OdaEkrani: View {
                     do { try await odalar.ayril(kod, depo); kapat() } catch { depo.uyari = error.localizedDescription }
                 }
             }
+        }
+    }
+
+    private func dene(_ f: @escaping () async throws -> Void) {
+        Task { do { try await f() } catch { depo.uyari = error.localizedDescription } }
+    }
+
+    /// Bugün çalışan arkadaşı alkışlama; kendi satırında yalnızca aldığı alkış sayısı görünür
+    @ViewBuilder private func alkis(_ u: Oda.Uye, calisti: Bool) -> some View {
+        if u.ben ? u.alkis > 0 : calisti {
+            Button { dene { try await odalar.alkisla(kod, u.id, depo) } } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: u.alkisladim || u.ben ? "hands.clap.fill" : "hands.clap").symbolEffect(.bounce, value: u.alkis)
+                    if u.alkis > 0 { Text("\(u.alkis)").font(.caption.weight(.semibold)).monospacedDigit().contentTransition(.numericText()) }
+                }
+                .foregroundStyle(u.alkisladim ? Color.yazi : Color.soluk)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(u.ben || u.alkisladim)
+            .animation(.snappy, value: u.alkis)
+            .sensoryFeedback(.success, trigger: u.alkisladim) { $1 }
+            .padding(.trailing, 8)
+            .accessibilityLabel(u.ben ? "\(u.alkis) alkış aldın" : u.alkisladim ? "\(u.ad) alkışlandı" : "\(u.ad) için alkış")
+            .accessibilityIdentifier("alkis-\(u.ad)")
         }
     }
 

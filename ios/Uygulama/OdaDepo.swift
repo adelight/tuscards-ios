@@ -15,6 +15,9 @@ struct Oda: Decodable, Identifiable, Hashable {
         var haftaSn: Int
         var aySn: Int
         var son: Int
+        /// Bugün aldığı alkış ve benim alkışlayıp alkışlamadığım
+        var alkis: Int
+        var alkisladim: Bool
 
         var cevrim: Cevrim? { durum.flatMap(Cevrim.init(rawValue:)) }
         func toplam(_ donem: Donem, _ t: Date) -> Int {
@@ -28,6 +31,8 @@ struct Oda: Decodable, Identifiable, Hashable {
     var herkese: Bool
     var sifreli: Bool
     var sinir: Int
+    /// Bu odadan bildirim geliyor mu
+    var zil: Bool
     var uyeler: [Uye]
     var id: String { kod }
 }
@@ -115,7 +120,7 @@ final class OdaDepo {
         var jeton = Anahtarlik.jeton
         var uye: Uye?
         var ad: String?, kod: String?, gun: String?
-        var aciklama: String?, herkese: Bool?, ara: String?, donem: Donem?, sifre: String?, id: Int?
+        var aciklama: String?, herkese: Bool?, ara: String?, donem: Donem?, sifre: String?, id: Int?, uyeId: String?, acik: Bool?
     }
     private struct Yanit: Decodable { var odalar: [Oda]; var davetler: [Davet]; var kod: String? }
     private struct Liste<T: Decodable>: Decodable { var liste: [T] }
@@ -180,6 +185,8 @@ final class OdaDepo {
     func katil(_ kod: String, sifre: String? = nil, _ depo: Depo) async throws -> String? {
         try await gonder("katil", Istek(uye: uye(depo), kod: kod, sifre: sifre))
     }
+    func zil(_ kod: String, _ acik: Bool, _ depo: Depo) async throws { try await gonder("zil", Istek(kod: kod, gun: depo.bugun, acik: acik)) }
+    func alkisla(_ kod: String, _ uyeId: String, _ depo: Depo) async throws { try await gonder("alkis", Istek(kod: kod, gun: depo.bugun, uyeId: uyeId)) }
     func davetSil(_ kod: String, _ depo: Depo) async throws { try await gonder("davet-sil", Istek(kod: kod, gun: depo.bugun)) }
     func davetEt(_ id: Int, _ kod: String) async throws { _ = try await Sunucu.gonder("oda/davet", Istek(kod: kod, id: id), Tamam.self) }
 

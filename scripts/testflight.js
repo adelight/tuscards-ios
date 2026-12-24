@@ -58,6 +58,17 @@ async function uygulamaBul(d) {
   return u.id;
 }
 
+/** Uygulama kimliğinde bildirim yetkisi kapalıysa açar */
+async function bildirimYetkisi(d) {
+  const b = (await api(d, `bundleIds?filter[identifier]=${PAKET}&limit=50`)).find((x) => x.attributes.identifier === PAKET);
+  if (!b) throw new Error(`Apple hesabında ${PAKET} kimliği yok`);
+  if ((await api(d, `bundleIds/${b.id}/bundleIdCapabilities`)).some((x) => x.attributes.capabilityType === "PUSH_NOTIFICATIONS")) return;
+  await api(d, "bundleIdCapabilities", {
+    type: "bundleIdCapabilities", attributes: { capabilityType: "PUSH_NOTIFICATIONS" },
+    relationships: { bundleId: { data: { type: "bundleIds", id: b.id } } },
+  });
+}
+
 async function eklentiKimligi(d) {
   const v = await api(d, `bundleIds?filter[identifier]=${EKLENTI}&limit=50`);
   if (v.some((x) => x.attributes.identifier === EKLENTI)) return;
@@ -128,7 +139,7 @@ async function cokme(d) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
     const d = ortamOku(process.env), [, , is, deger] = process.argv;
-    if (is === "kontrol") { await uygulamaBul(d); await eklentiKimligi(d); console.log("Anahtarlar ve uygulama kaydı doğru"); }
+    if (is === "kontrol") { await uygulamaBul(d); await eklentiKimligi(d); await bildirimYetkisi(d); console.log("Anahtarlar ve uygulama kaydı doğru"); }
     else if (is === "anahtar") writeFileSync(deger, d.anahtar.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
     else if (is === "davet") await davet(d, deger);
     else if (is === "durum") await durum(d);

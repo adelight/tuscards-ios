@@ -50,9 +50,13 @@ final class EkranTestleri: XCTestCase {
             cek("19-giris-kod-yanlis")
         }
         yaz("kodAlani", "123456")
-        let alan = app.textFields["adAlani"], ana = app.buttons["bugunBasla"]
-        for _ in 0..<20 where !alan.exists && !ana.exists { sleep(1) }
-        if alan.exists {
+        let alan = app.textFields["adAlani"], ana = app.buttons["bugunBasla"], avatar = app.buttons["avatarDevam"]
+        for _ in 0..<20 where !avatar.exists && !ana.exists { sleep(1) }
+        if avatar.exists {
+            bas("avatar-panda")
+            sleep(1)
+            if cekim { cek("36-giris-avatar") }
+            bas("avatarDevam")
             if cekim {
                 yaz("adAlani", "admin") // yasak ad hep alınmış sayılır
                 adBekle("Alınmış")
@@ -369,6 +373,77 @@ final class EkranTestleri: XCTestCase {
         cek("31-oturumlar-alt")
     }
 
+    /// Sunucuya hesapsız eski sürüm gibi istek atar: başkalarının odaları
+    @discardableResult
+    private func oda(_ is: String, _ veri: [String: Any]) -> [String: Any] {
+        var r = URLRequest(url: URL(string: "http://127.0.0.1:4100/api/oda/\(`is`)")!)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "content-type")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: veri)
+        var y: [String: Any] = [:]
+        let bitti = expectation(description: "oda")
+        URLSession.shared.dataTask(with: r) { d, _, _ in
+            y = d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+            bitti.fulfill()
+        }.resume()
+        wait(for: [bitti], timeout: 10)
+        return y
+    }
+
+    /// Keşfet, arama, açık odaya katılma ve şampiyonlar
+    func testOdalar() {
+        continueAfterFailure = false
+        let gun = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date()) }()
+        func kisi(_ n: Int, _ ad: String, _ avatar: String, _ dk: Int, _ ders: String? = nil) -> [String: Any] {
+            var u: [String: Any] = ["ad": ad, "avatar": avatar, "gun": gun, "bugunSn": dk * 60, "haftaSn": dk * 200, "aySn": dk * 500, "acik": true]
+            if let ders { u["ders"] = ders; u["baslangic"] = Int(Date().timeIntervalSince1970) - 600 }
+            return ["cihaz": String(repeating: "\(n)", count: 36), "uye": u]
+        }
+        let ada = kisi(1, "dr_ada", "baykus", 95, "Anatomi"), can = kisi(2, "can", "kurbaga", 140), ece = kisi(3, "ece_k", "kalp", 40, "Patoloji"), efe = kisi(4, "efe", "noron", 20)
+        func kur(_ k: [String: Any], _ ad: String, _ aciklama: String, _ girenler: [[String: Any]]) {
+            let kod = oda("kur", k.merging(["ad": ad, "aciklama": aciklama, "herkese": true]) { a, _ in a })["kod"] as? String
+            XCTAssertNotNil(kod)
+            for g in girenler { oda("katil", g.merging(["kod": kod ?? ""]) { a, _ in a }) }
+        }
+        kur(ada, "Mart TUS 70+", "Her sabah 7'de masa başındayız", [can, ece, efe])
+        kur(can, "Gece kuşları", "22.00'den sonra çalışanlar", [ada])
+        kur(efe, "Dahiliye kampı", "", [])
+
+        ac()
+        sekme("Odalar")
+        let mart = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mart TUS 70+'")).firstMatch
+        let kamp = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Dahiliye kampı'")).firstMatch
+        XCTAssertTrue(mart.waitForExistence(timeout: 20))
+        sleep(1)
+        cek("37-kesfet")
+        yaz("odaAra", "sabah")
+        for _ in 0..<10 where kamp.exists { sleep(1) }
+        XCTAssertTrue(mart.exists && !kamp.exists, "arama süzmedi")
+        cek("38-kesfet-arama")
+        mart.tap()
+        XCTAssertTrue(app.buttons["acikOdaKatil"].waitForExistence(timeout: 5))
+        sleep(1)
+        cek("39-oda-onizleme")
+        bas("acikOdaKatil")
+        XCTAssertTrue(app.staticTexts["odaKodu"].waitForExistence(timeout: 20), "katılınca oda açılmadı")
+        sleep(1)
+        cek("40-oda")
+        app.buttons["Bu ay"].tap()
+        sleep(1)
+        cek("41-oda-ay")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(mart.waitForExistence(timeout: 5))
+        cek("42-odalarim")
+        bas("bolum-Şampiyonlar")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'dr_ada'")).firstMatch.waitForExistence(timeout: 10))
+        sleep(1)
+        cek("43-sampiyonlar")
+        bas("bolum-Keşfet")
+        bas("odaKur")
+        yaz("odaMetni", "Benim odam")
+        cek("44-oda-kur")
+    }
+
     func testSayacOdaProfil() {
         continueAfterFailure = false
         ac()
@@ -391,11 +466,10 @@ final class EkranTestleri: XCTestCase {
         bas("odaKur")
         yaz("odaMetni", "Test odası")
         bas("odaGonder")
+        // Kurulan oda kendiliğinden açılır
+        XCTAssertTrue(app.staticTexts["odaKodu"].waitForExistence(timeout: 20))
         let oda = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Test odası'")).firstMatch
-        XCTAssertTrue(oda.waitForExistence(timeout: 20))
         // Kendi odasına yeniden katılamaz
-        oda.tap()
-        XCTAssertTrue(app.staticTexts["odaKodu"].waitForExistence(timeout: 10))
         let kod = app.staticTexts["odaKodu"].label
         app.navigationBars.buttons.element(boundBy: 0).tap()
         bas("odaKatil")

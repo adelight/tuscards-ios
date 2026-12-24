@@ -318,7 +318,7 @@ private struct SekmeAdi: View {
     }
 }
 
-private extension View {
+extension View {
     /// Yeni iOS'ta Liquid Glass, eskide buzlu cam
     @ViewBuilder func cam(saydam: Bool = false) -> some View {
         if #available(iOS 26.0, *) { glassEffect(saydam ? .clear : .regular, in: .capsule) } else {

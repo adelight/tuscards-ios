@@ -135,6 +135,9 @@ struct GirisEkrani: View {
     @State private var ad = ""
     @State private var adDurumu = AdDurumu.bos
     @State private var kodGitti = false
+    @AppStorage("avatar") private var avatar = Avatar.ilk
+    /// Yeni hesapta önce avatar, sonra kullanıcı adı seçilir
+    @State private var avatarTamam = false
     @State private var tekrar = Date.distantPast
     @State private var hata: String?
     @State private var bekle = false
@@ -146,10 +149,12 @@ struct GirisEkrani: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Image(systemName: hesap.hesap != nil ? "person.crop.circle.badge.checkmark" : kodGitti ? "envelope.badge" : "rectangle.stack.fill")
-                    .font(.system(size: 44)).foregroundStyle(Color.yazi).padding(.top, 56)
-                    .accessibilityHidden(true)
-                if hesap.hesap != nil { adAdimi } else if kodGitti { kodAdimi } else { mailAdimi }
+                if hesap.hesap != nil { secilenAvatar } else {
+                    Image(systemName: kodGitti ? "envelope.badge" : "rectangle.stack.fill")
+                        .font(.system(size: 44)).foregroundStyle(Color.yazi).padding(.top, 56)
+                        .accessibilityHidden(true)
+                }
+                if hesap.hesap != nil { if avatarTamam { adAdimi } else { avatarAdimi } } else if kodGitti { kodAdimi } else { mailAdimi }
                 if let hata {
                     Text(hata).font(.footnote).foregroundStyle(Color.kirmizi).accessibilityIdentifier("girisHatasi")
                 }
@@ -161,6 +166,20 @@ struct GirisEkrani: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Color.arka)
         .animation(.easeOut(duration: 0.2), value: kodGitti)
+    }
+
+    /// Avatar adımında büyük önizleme; ad adımında küçülür, dokununca avatara geri döner
+    private var secilenAvatar: some View {
+        Button { avatarTamam = false } label: {
+            Avatar(kod: avatar, boy: avatarTamam ? 88 : 132, zemin: .arka)
+                .id(avatar).transition(.scale(scale: 0.7).combined(with: .opacity))
+        }
+        .buttonStyle(BasincaKucul())
+        .disabled(!avatarTamam || bekle)
+        .accessibilityLabel("Profil fotoğrafını değiştir")
+        .frame(maxWidth: .infinity)
+        .padding(.top, 24)
+        .animation(.spring(duration: 0.4, bounce: 0.35), value: avatarTamam)
     }
 
     private func baslik(_ a: String, _ b: String) -> some View {
@@ -213,6 +232,18 @@ struct GirisEkrani: View {
                 .font(.footnote)
             }
         }
+    }
+
+    private var avatarAdimi: some View {
+        Group {
+            baslik("Profil fotoğrafını seç", "Odalarda arkadaşların seni bununla görür. Sonradan değiştirebilirsin.")
+            AvatarSecici(secili: $avatar)
+            Button("Devam et") { avatarTamam = true }
+                .buttonStyle(AnaDugme())
+                .accessibilityIdentifier("avatarDevam")
+        }
+        // Herkes aynı avatarla başlamasın
+        .task { if UserDefaults.standard.string(forKey: "avatar") == nil { avatar = Avatar.hepsi.randomElement()?.0 ?? Avatar.ilk } }
     }
 
     private var adAdimi: some View {

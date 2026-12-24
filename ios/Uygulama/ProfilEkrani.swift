@@ -172,18 +172,7 @@ struct ProfilDuzenle: View {
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Avatar").font(.footnote.weight(.semibold)).foregroundStyle(Color.soluk)
-                        LazyVGrid(columns: Array(repeating: GridItem(), count: 5), spacing: 14) {
-                            ForEach(Avatar.hepsi, id: \.0) { kod, ad in
-                                Button { withAnimation(.spring(duration: 0.35, bounce: 0.4)) { avatar = kod } } label: {
-                                    Avatar(kod: kod, boy: 54).padding(4)
-                                        .overlay { Circle().strokeBorder(Color.yazi, lineWidth: 2.5).opacity(kod == avatar ? 1 : 0) }
-                                }
-                                .buttonStyle(BasincaKucul())
-                                .accessibilityLabel(ad)
-                                .accessibilityAddTraits(kod == avatar ? .isSelected : [])
-                                .accessibilityIdentifier("avatar-\(kod)")
-                            }
-                        }
+                        AvatarSecici(secili: $avatar)
                     }
                     Text("Çalışma odalarında arkadaşların adını, avatarını ve çevrimiçi olup olmadığını görür.")
                         .font(.footnote).foregroundStyle(Color.soluk).frame(maxWidth: .infinity, alignment: .leading)
@@ -192,7 +181,6 @@ struct ProfilDuzenle: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Color.arka)
-            .sensoryFeedback(.selection, trigger: avatar)
             .navigationTitle("Profilini düzenle")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -213,7 +201,10 @@ struct ProfilDuzenle: View {
     private func kaydet() {
         kayitli = avatar
         kapat()
-        Task { await odalar.bildir(depo) }
+        Task {
+            await hesap.avatarBildir()
+            await odalar.bildir(depo)
+        }
     }
 
     private func bitir() {

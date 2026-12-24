@@ -53,3 +53,24 @@ struct BenimAvatarim: View {
 
     var body: some View { Avatar(kod: kod, boy: boy, durum: odalar.benim(depo), zemin: zemin) }
 }
+
+/// Bütün avatarlar; kayıtta ve profili düzenlerken
+struct AvatarSecici: View {
+    @Binding var secili: String
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(), count: 5), spacing: 14) {
+            ForEach(Avatar.hepsi, id: \.0) { kod, ad in
+                Button { withAnimation(.spring(duration: 0.35, bounce: 0.4)) { secili = kod } } label: {
+                    Avatar(kod: kod, boy: 54).padding(4)
+                        .overlay { Circle().strokeBorder(Color.yazi, lineWidth: 2.5).opacity(kod == secili ? 1 : 0) }
+                }
+                .buttonStyle(BasincaKucul())
+                .accessibilityLabel(ad)
+                .accessibilityAddTraits(kod == secili ? .isSelected : [])
+                .accessibilityIdentifier("avatar-\(kod)")
+            }
+        }
+        .sensoryFeedback(.selection, trigger: secili)
+    }
+}

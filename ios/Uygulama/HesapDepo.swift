@@ -7,6 +7,7 @@ struct Hesap: Codable, Hashable {
     var id: Int
     var mail: String
     var ad: String?
+    var avatar: String?
 }
 
 /// Mail koduyla giriş ve ilerlemenin hesapla eşitlenmesi (src/hesap.js). Giriş yapıldıktan sonra uygulama internetsiz de çalışır.
@@ -41,7 +42,7 @@ final class HesapDepo {
 
     // MARK: Giriş
 
-    private struct Istek: Encodable { var jeton: String?; var mail: String?; var kod: String?; var ad: String? }
+    private struct Istek: Encodable { var jeton: String?; var mail: String?; var kod: String?; var ad: String?; var avatar: String? }
     private struct Tamam: Decodable { var tamam: Bool }
     private struct HesapYaniti: Decodable { var hesap: Hesap; var jeton: String? }
 
@@ -55,12 +56,20 @@ final class HesapDepo {
         // Telefonda başka bir hesabın ilerlemesi duruyorsa bu hesaba karışmaz. Hesapsız ilerleme ise taşınır
         if let e = esitOku(), e.hesap != y.hesap.id { depo.sifirla() }
         if esitOku()?.hesap != y.hesap.id { try esitYaz(Esit(hesap: y.hesap.id)) }
+        if let a = y.hesap.avatar { UserDefaults.standard.set(a, forKey: "avatar") }
         odalar.girisYapildi()
         hesap = y.hesap
     }
 
     func adKoy(_ ad: String) async throws {
         hesap = try await Sunucu.gonder("hesap/ad", Istek(jeton: Anahtarlik.jeton, ad: ad), HesapYaniti.self).hesap
+    }
+
+    /// Avatar hesapta da durur ki başka telefonda aynısı gelsin. Ulaşılamazsa sonraki eşitlemede yeniden denenir
+    func avatarBildir() async {
+        guard let h = hesap, h.ad != nil, let a = UserDefaults.standard.string(forKey: "avatar"), a != h.avatar else { return }
+        guard let y = try? await Sunucu.gonder("hesap/avatar", Istek(jeton: Anahtarlik.jeton, avatar: a), HesapYaniti.self).hesap else { return }
+        if hesap?.id == y.id { hesap?.avatar = y.avatar }
     }
 
     private struct Uygun: Decodable { var uygun: Bool }
@@ -84,6 +93,7 @@ final class HesapDepo {
         _ = Anahtarlik.koy(nil)
         hesap = nil
         esitDurumu = ""
+        UserDefaults.standard.removeObject(forKey: "avatar")
         try? FileManager.default.removeItem(at: yol)
         depo.sifirla()
         odalar.sifirla()
@@ -137,6 +147,7 @@ final class HesapDepo {
     }
 
     private func yurut(_ depo: Depo) async throws {
+        await avatarBildir()
         guard let id = hesap?.id else { return }
         var e = esitOku() ?? Esit(hesap: id)
         if e.hesap != id { e = Esit(hesap: id) }

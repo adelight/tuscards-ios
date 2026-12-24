@@ -617,7 +617,7 @@ private struct OdaEkrani: View {
                                 HStack(spacing: 0) {
                                     Button { eklenecek = u } label: { uye(u, z.date).contentShape(Rectangle()) }
                                         .buttonStyle(.plain)
-                                        .disabled(u.ben || arkadasMi(u))
+                                        .allowsHitTesting(!u.ben && !arkadasMi(u)) // disabled satırı soldurur
                                         .accessibilityHint(u.ben || arkadasMi(u) ? "" : "Arkadaş ekle")
                                     alkis(u, calisti: u.toplam(.bugun, z.date) > 0)
                                 }
@@ -687,7 +687,7 @@ private struct OdaEkrani: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(u.ben || u.alkisladim)
+            .allowsHitTesting(!u.ben && !u.alkisladim)
             .animation(.snappy, value: u.alkis)
             .sensoryFeedback(.success, trigger: u.alkisladim) { $1 }
             .padding(.trailing, 8)

@@ -413,6 +413,8 @@ final class EkranTestleri: XCTestCase {
 
         ac()
         sekme("Odalar")
+        // Önceki test hesabı bir odaya soktuysa sayfa Odalarım ile açılır
+        bas("bolum-Keşfet")
         let mart = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Mart TUS 70+'")).firstMatch
         let kamp = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Dahiliye kampı'")).firstMatch
         XCTAssertTrue(mart.waitForExistence(timeout: 20))

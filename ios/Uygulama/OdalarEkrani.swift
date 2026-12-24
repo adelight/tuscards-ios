@@ -54,7 +54,7 @@ struct OdalarEkrani: View {
                     Button { sayfa = .arkadaslar } label: {
                         Image(systemName: "person.badge.plus")
                             .overlay(alignment: .topTrailing) {
-                                if odalar.arkadaslar?.gelen.isEmpty == false { Circle().fill(Color.kirmizi).frame(width: 9, height: 9).offset(x: 4, y: -4) }
+                                if odalar.arkadaslar?.gelen.isEmpty == false { Circle().fill(Color.kirmizi).frame(width: 8, height: 8).offset(x: 1, y: 1) }
                             }
                     }
                     .disabled(!bagli)

@@ -54,8 +54,7 @@ struct ArkadasPaneli: View {
                 if !l.gelen.isEmpty { liste("Gelen istekler", l.gelen) { gelen($0) } }
                 if l.arkadaslar.isEmpty {
                     if l.gelen.isEmpty {
-                        ContentUnavailableView("Henüz arkadaşın yok", systemImage: "person.2",
-                                               description: Text("Kullanıcı adını yazıp ekle ya da odada birinin ismine dokun."))
+                        BosEkran(sahne: .arkadas, baslik: "Henüz arkadaşın yok", metin: "Kullanıcı adını yazıp ekle ya da odada birinin ismine dokun.")
                             .padding(.vertical, 24)
                     }
                 } else {
@@ -152,8 +151,8 @@ struct ArkadasPaneli: View {
     }
 
     private func halYazisi(_ h: Hal) -> String {
-        let sn = h.bugunSn + h.suren(Date()), bugun = sn > 0 ? "bugün \(sureYazi(sn))" : "bugün çalışmadı"
-        return h.cevrim.map { "\($0.ad) · \(bugun)" } ?? bugun.prefix(1).uppercased() + bugun.dropFirst()
+        let sn = h.bugunSn + h.suren(Date())
+        return durumYazisi(h.cevrim, ders: h.ders, son: h.son ?? 0) + (sn > 0 ? " · bugün \(sureYazi(sn))" : "")
     }
 
     // MARK: İşler

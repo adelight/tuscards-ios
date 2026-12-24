@@ -2,10 +2,34 @@ import SwiftUI
 
 /// Kişinin o anki hali; rengi avatarın köşesindeki noktadır
 enum Cevrim: String {
-    case aktif, calisiyor
+    case aktif, calisiyor, kart
 
+    /// Sunucu kart çözeni de "calisiyor" sayar, ayrımı kartta yapar: sayaç açıksa kartta false gelir
+    init?(_ durum: String?, kartta: Bool?) {
+        guard let d = durum.flatMap(Cevrim.init(rawValue:)) else { return nil }
+        self = d == .calisiyor && kartta == true ? .kart : d
+    }
+
+    var calisir: Bool { self != .aktif }
     var renk: Color { self == .aktif ? .yesil : .mavi }
-    var ad: String { self == .aktif ? "Çevrimiçi" : "Çalışıyor" }
+    var ad: String { switch self { case .aktif: "Çevrimiçi"; case .calisiyor: "Çalışıyor"; case .kart: "Kart çözüyor" } }
+}
+
+/// Kişinin adının altındaki yazı. son: en son görüldüğü an, 0 ise gizli
+func durumYazisi(_ c: Cevrim?, ders: String?, son: Int) -> String {
+    if let c { return c == .calisiyor ? ders.map { "\($0) çalışıyor" } ?? c.ad : c.ad }
+    guard son > 0 else { return "Çevrimdışı" }
+    let t = Calendar.current
+    let gun = max(0, t.dateComponents([.day], from: t.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(son))), to: t.startOfDay(for: .now)).day ?? 0)
+    let ne = switch gun {
+    case 0: "Yakınlarda"
+    case 1: "Dün"
+    case ...7: "\(gun) gün önce"
+    case ...29: "\(gun / 7) hafta önce"
+    case ...364: "\(min(11, gun / 30)) ay önce"
+    default: "\(gun / 365) yıl önce"
+    }
+    return "\(ne) çevrimiçiydi"
 }
 
 /// Kendi çizimlerimiz (Gorseller/Avatarlar). Tanınmayan ad ilk avatara düşer

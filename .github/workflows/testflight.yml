@@ -52,11 +52,17 @@ jobs:
           { ls -d /Applications/Xcode*.app; xcodebuild -showsdks | grep -i iphoneos; } | tee sonuc/xcode.txt
           xcodebuild -version | tee sonuc/ortam.txt
           # Xcode 26 gölgelendirici derleyicisini ayrı indirtir (Mercek.metal)
+          echo "metal basladi $(date +%T)" >> sonuc/ortam.txt
           xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+          echo "metal bitti $(date +%T)" >> sonuc/ortam.txt
           node scripts/ios-veri.js
           sips -z 1024 1024 simgeler/ikon-512.png --out ios/Uygulama/Gorseller.xcassets/AppIcon.appiconset/ikon-1024.png
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet xcodegen
-          cd ios && xcodegen
+          # Hazır sürüm: brew bazı Mac'lerde kaynaktan kurup dakikalar yiyor
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q /tmp/xcodegen.zip -d /tmp
+          cd ios && /tmp/xcodegen/bin/xcodegen
+          echo "xcodegen bitti $(date +%T)" >> ../sonuc/ortam.txt
       # Arşiv imzasız alınır, imza dışa aktarırken atılır: böylece kayıtlı telefon ya da geliştirici sertifikası gerekmez
       - name: Derle
         run: |
@@ -97,6 +103,7 @@ jobs:
           unzip -q dene/*.ipa -d acilan
           codesign -d --entitlements - --xml acilan/Payload/TUS.app 2>/dev/null | plutil -convert xml1 -o sonuc/yetki.txt -
           grep -A1 aps-environment sonuc/yetki.txt | grep -q production || { echo "error: bildirim yetkisi imzada yok" >> sonuc/yukleme.txt; exit 1; }
+          grep -q com.apple.developer.applesignin sonuc/yetki.txt || { echo "error: Apple ile giriş yetkisi imzada yok" >> sonuc/yukleme.txt; exit 1; }
           aktar cikti secenek.plist
       # Repo herkese açık: günlükler yalnızca şifreli çıkar
       - name: Sonucu şifrele

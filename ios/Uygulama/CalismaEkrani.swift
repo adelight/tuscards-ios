@@ -14,7 +14,7 @@ struct CalismaEkrani: View {
             if let o = oturum {
                 if o.durum.bitti { sonuc(o) } else { calisma(o) }
             } else if bos {
-                ContentUnavailableView("Çalışılacak kart yok", systemImage: "checkmark.circle")
+                BosEkran(sahne: .bitti, baslik: "Çalışılacak kart yok").frame(maxHeight: .infinity)
             } else {
                 Color.arka
             }
@@ -110,6 +110,7 @@ struct CalismaEkrani: View {
         let d = o.durum
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                Maskot(sahne: .bitti, en: 200).frame(maxWidth: .infinity)
                 Text("Tur tamamlandı").font(.title.bold())
                 Text(d.kacan.isEmpty ? "Hepsini ilk seferde bildin."
                      : "Bilemediğin kartlar sen bilene kadar tekrar geldi. \(d.tur - 1) tekrar turu yaptın.")

@@ -57,8 +57,7 @@ struct SohbetEkrani: View {
             Group {
                 if let s = sohbet {
                     if s.mesajlar.isEmpty {
-                        ContentUnavailableView("İlk mesajı sen yaz", systemImage: "bubble.left.and.bubble.right",
-                                               description: Text("Sayaçla her 10 dakika çalışana 1 mesaj hakkı. Her gün 1 hak da bedava."))
+                        BosEkran(sahne: .sohbet, baslik: "İlk mesajı sen yaz", metin: "Sayaçla her 10 dakika çalışana 1 mesaj hakkı. Her gün 1 hak da bedava.")
                     } else { liste(s.mesajlar) }
                 } else if hata == nil {
                     KisiIskeleti(adet: 5).padding(.top, 24).frame(maxHeight: .infinity, alignment: .top)

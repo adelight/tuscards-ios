@@ -147,6 +147,7 @@ final class Depo {
         sayilar[unite.map { "\(ders)/\($0)" } ?? ders] ?? 0
     }
 
+    /// Beğenilen kartlar; kayıtta ve sitede eski adıyla "pin" durur
     func pinliler(_ ders: String) -> [Kart] {
         ilerleme.pinler.compactMap { byId[$0] }.filter { $0.ders == ders }
     }
@@ -156,7 +157,7 @@ final class Depo {
     func ad(_ d: Deste) -> String {
         switch d {
         case .gunluk: "Bugün"
-        case .pin: "Pinlenenler"
+        case .pin: "Beğendiklerin"
         case .ders(let kod, let unite):
             dersler.first { $0.kod == kod }.map { d in unite.flatMap { u in d.uniteler.first { $0.kod == u }?.ad } ?? d.ad } ?? ""
         }

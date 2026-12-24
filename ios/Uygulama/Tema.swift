@@ -36,6 +36,8 @@ extension Color {
     static let cevrimici = iki(0x2DC653, 0x4CD964)
     /// Yalnızca çalışan kişinin noktasında
     static let mavi = iki(0x1F6FEB, 0x4C9BFF)
+    /// Yalnızca beğenilen kartın kalbinde
+    static let pembe = iki(0xFF3B7F, 0xFF5C98)
     static let yesilDolgu = iki(0x2EA84C, 0x5FCF71, acikA: 0.12, koyuA: 0.18)
 
     /// Derslerin kendi renkleri: simgelerde ve ilerleme çubuklarında

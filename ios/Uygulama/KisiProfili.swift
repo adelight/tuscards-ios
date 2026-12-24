@@ -28,7 +28,7 @@ struct KisiProfili: View {
                         Avatar(kod: profil?.avatar ?? kisi.avatar, boy: 104, durum: hal?.cevrim, zemin: .arka)
                         Text(profil?.ad ?? kisi.ad).font(.title2.bold()).lineLimit(1).accessibilityIdentifier("kisiAdi")
                         if let hal {
-                            Text(hal.cevrim == .calisiyor ? hal.ders.map { "\($0) çalışıyor" } ?? "Çalışıyor" : hal.cevrim?.ad ?? "Çevrimdışı")
+                            Text(durumYazisi(hal.cevrim, ders: hal.ders, son: hal.son ?? 0))
                                 .font(.subheadline.weight(.medium)).foregroundStyle(hal.cevrim?.renk ?? Color.soluk)
                                 .accessibilityIdentifier("kisiDurumu")
                         }

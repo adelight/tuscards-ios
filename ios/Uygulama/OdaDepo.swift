@@ -9,6 +9,7 @@ struct Oda: Decodable, Identifiable, Hashable {
         var ad: String
         var avatar: String?
         var durum: String?
+        var kartta: Bool?
         var ders: String?
         var baslangic: Int?
         var bugunSn: Int
@@ -19,7 +20,7 @@ struct Oda: Decodable, Identifiable, Hashable {
         var alkis: Int
         var alkisladim: Bool
 
-        var cevrim: Cevrim? { durum.flatMap(Cevrim.init(rawValue:)) }
+        var cevrim: Cevrim? { Cevrim(durum, kartta: kartta) }
         func toplam(_ donem: Donem, _ t: Date) -> Int {
             let sn = switch donem { case .bugun: bugunSn; case .hafta: haftaSn; case .ay: aySn }
             return sn + (baslangic.map { max(0, Int(t.timeIntervalSince1970) - $0) } ?? 0)
@@ -96,13 +97,16 @@ struct Davet: Decodable, Identifiable, Hashable {
 /// Kişinin şu anki hali ve ne kadar çalıştığı
 struct Hal: Decodable, Hashable {
     var durum: String?
+    var kartta: Bool?
     var ders: String?
     var baslangic: Int?
     var bugunSn: Int
     var haftaSn: Int
     var aySn: Int
+    /// En son görüldüğü an; gizlediyse 0
+    var son: Int?
 
-    var cevrim: Cevrim? { durum.flatMap(Cevrim.init(rawValue:)) }
+    var cevrim: Cevrim? { Cevrim(durum, kartta: kartta) }
     /// Sayaç çalışıyorsa süre akar
     func suren(_ t: Date) -> Int { baslangic.map { max(0, Int(t.timeIntervalSince1970) - $0) } ?? 0 }
 }
@@ -137,9 +141,11 @@ struct Sampiyon: Decodable, Identifiable, Hashable {
     var ad: String
     var avatar: String?
     var durum: String?
+    var kartta: Bool?
     var baslangic: Int?
     var sn: Int
 
+    var cevrim: Cevrim? { Cevrim(durum, kartta: kartta) }
     func toplam(_ t: Date) -> Int { sn + (baslangic.map { max(0, Int(t.timeIntervalSince1970) - $0) } ?? 0) }
 }
 
@@ -157,7 +163,7 @@ final class OdaDepo {
     var acik = true
     var kartta = false
 
-    func benim(_ depo: Depo) -> Cevrim? { !Ag.ortak.bagli ? nil : kartta || depo.calisma.sayac?.baslangic != nil ? .calisiyor : .aktif }
+    func benim(_ depo: Depo) -> Cevrim? { !Ag.ortak.bagli ? nil : depo.calisma.sayac?.baslangic != nil ? .calisiyor : kartta ? .kart : .aktif }
 
     private var odadaMi: Bool {
         get { UserDefaults.standard.bool(forKey: "odadaMi") }
@@ -165,7 +171,7 @@ final class OdaDepo {
     }
 
     private struct Uye: Encodable {
-        var avatar: String, gun: String, bugunSn: Int, haftaSn: Int, aySn: Int, acik: Bool, kartta: Bool
+        var avatar: String, gun: String, bugunSn: Int, haftaSn: Int, aySn: Int, acik: Bool, kartta: Bool, sonGizli: Bool
         var ders: String?, baslangic: Int?
     }
     private struct Istek: Encodable {
@@ -190,7 +196,8 @@ final class OdaDepo {
         let toplam = { (n: Int) in (0..<max(1, n)).reduce(suren) { $0 + c.saniye(Gun.ekle(depo.bugun, -$1)) } }
         let haftaGunu = (Gun.fark("2024-01-01", depo.bugun) % 7 + 7) % 7 + 1, ayGunu = Int(depo.bugun.suffix(2)) ?? 1
         return Uye(avatar: u.string(forKey: "avatar") ?? Avatar.ilk, gun: depo.bugun,
-                   bugunSn: toplam(1), haftaSn: toplam(haftaGunu), aySn: toplam(ayGunu), acik: acik, kartta: kartta, ders: depo.dersAdi(c.sayac?.ders), baslangic: baslangic)
+                   bugunSn: toplam(1), haftaSn: toplam(haftaGunu), aySn: toplam(ayGunu), acik: acik, kartta: kartta,
+                   sonGizli: u.object(forKey: "sonGorulme") as? Bool == false, ders: depo.dersAdi(c.sayac?.ders), baslangic: baslangic)
     }
 
     @discardableResult

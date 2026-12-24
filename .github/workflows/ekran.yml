@@ -33,8 +33,11 @@ jobs:
           xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
           node scripts/ios-veri.js
           sips -z 1024 1024 simgeler/ikon-512.png --out ios/Uygulama/Gorseller.xcassets/AppIcon.appiconset/ikon-1024.png
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet xcodegen
-          cd ios && xcodegen
+          # Hazır sürüm: brew bazı Mac'lerde kaynaktan kurup dakikalar yiyor
+          curl -fsSL --retry 3 -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q /tmp/xcodegen.zip -d /tmp
+          cd ios && /tmp/xcodegen/bin/xcodegen
       - name: Ekranları gez
         run: |
           set -euo pipefail

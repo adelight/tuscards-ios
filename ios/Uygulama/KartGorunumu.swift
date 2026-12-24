@@ -67,14 +67,18 @@ struct KartGorunumu: View {
             }
             Spacer(minLength: 0)
             Button { depo.pinDegistir(kart.id) } label: {
-                Image(systemName: p ? "pin.fill" : "pin")
-                    .foregroundStyle(p ? Color.yazi : Color.soluk)
+                Image(systemName: p ? "heart.fill" : "heart")
+                    .font(.title3)
+                    .foregroundStyle(p ? Color.pembe : Color.soluk)
+                    .symbolEffect(.bounce, value: p)
+                    .contentTransition(.symbolEffect(.replace))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .padding(-8)
-            .accessibilityLabel(p ? "Pini kaldır" : "Pinle")
-            .accessibilityIdentifier(altta ? "" : "pin")
+            .accessibilityLabel(p ? "Beğeniyi kaldır" : "Beğen")
+            .accessibilityIdentifier(altta ? "" : "begen")
+            .sensoryFeedback(.impact(weight: .light), trigger: p)
         }
     }
 

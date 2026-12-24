@@ -10,7 +10,7 @@ struct Hesap: Codable, Hashable {
     var avatar: String?
 }
 
-/// Mail koduyla giriş ve ilerlemenin hesapla eşitlenmesi (src/hesap.js). Giriş yapıldıktan sonra uygulama internetsiz de çalışır.
+/// Apple, Google ya da mail koduyla giriş ve ilerlemenin hesapla eşitlenmesi (src/hesap.js). Giriş yapıldıktan sonra uygulama internetsiz de çalışır.
 @MainActor @Observable
 final class HesapDepo {
     /// Sunucuyla en son aynı olunan hal; birleştirme buna göre yapılır
@@ -50,8 +50,20 @@ final class HesapDepo {
         _ = try await Sunucu.gonder("hesap/kod", Istek(mail: mail), Tamam.self)
     }
 
+    struct Secenekler: Decodable { var apple: Bool; var google: String? }
+    /// Sunucuda açık olan giriş yolları; google istemci kimliğidir
+    func secenekler() async throws -> Secenekler { try await Sunucu.gonder("hesap/secenekler", Istek(), Secenekler.self) }
+
+    private struct KimlikIstegi: Encodable { var saglayici: String; var belge: String; var nonce: String }
+    func kimlikle(_ saglayici: String, belge: String, nonce: String, _ depo: Depo, _ odalar: OdaDepo) async throws {
+        try girildi(await Sunucu.gonder("hesap/kimlikle", KimlikIstegi(saglayici: saglayici, belge: belge, nonce: nonce), HesapYaniti.self), depo, odalar)
+    }
+
     func giris(_ mail: String, _ kod: String, _ depo: Depo, _ odalar: OdaDepo) async throws {
-        let y = try await Sunucu.gonder("hesap/giris", Istek(mail: mail, kod: kod), HesapYaniti.self)
+        try girildi(await Sunucu.gonder("hesap/giris", Istek(mail: mail, kod: kod), HesapYaniti.self), depo, odalar)
+    }
+
+    private func girildi(_ y: HesapYaniti, _ depo: Depo, _ odalar: OdaDepo) throws {
         guard Anahtarlik.koy(y.jeton) else { throw SunucuHatasi(kod: 0, mesaj: "Giriş telefona kaydedilemedi, yeniden dene.") }
         // Telefonda başka bir hesabın ilerlemesi duruyorsa bu hesaba karışmaz. Hesapsız ilerleme ise taşınır
         if let e = esitOku(), e.hesap != y.hesap.id { depo.sifirla() }

@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 import TusCekirdek
 
@@ -144,6 +145,12 @@ struct GirisEkrani: View {
     @State private var bekle = false
     /// Her reddedilen kodda artar, kutuları sallar
     @State private var yanlis = 0
+    @State private var maille = false
+    @State private var secenekler: HesapDepo.Secenekler?
+    @State private var google = GoogleGirisi()
+    /// Apple'a gönderilen isteğin tek kullanımlık anahtarı
+    @State private var nonce = Rastgele.metin()
+    @Environment(\.colorScheme) private var renk
     private enum Alan { case mail, kod, ad }
     @FocusState private var odak: Alan?
 
@@ -151,11 +158,12 @@ struct GirisEkrani: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if hesap.hesap != nil { secilenAvatar } else {
-                    Image(systemName: kodGitti ? "envelope.badge" : "rectangle.stack.fill")
-                        .font(.system(size: 44)).foregroundStyle(Color.yazi).padding(.top, 56)
-                        .accessibilityHidden(true)
+                    Maskot(sahne: maille ? .mektup : .selam, en: maille ? 170 : 290)
+                        .id(maille)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, maille ? 0 : 48)
                 }
-                if hesap.hesap != nil { if avatarTamam { adAdimi } else { avatarAdimi } } else if kodGitti { kodAdimi } else { mailAdimi }
+                if hesap.hesap != nil { if avatarTamam { adAdimi } else { avatarAdimi } } else if kodGitti { kodAdimi } else if maille { mailAdimi } else { ilkAdim }
                 if let hata {
                     Text(hata).font(.footnote).foregroundStyle(Color.kirmizi).accessibilityIdentifier("girisHatasi")
                 }
@@ -167,6 +175,9 @@ struct GirisEkrani: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Color.arka)
         .animation(.easeOut(duration: 0.2), value: kodGitti)
+        .animation(.snappy(duration: 0.3), value: maille)
+        // Google düğmesi yalnızca sunucuda açıksa görünür; internet gelince yeniden sorulur
+        .task(id: Ag.ortak.bagli) { if secenekler == nil { secenekler = try? await hesap.secenekler() } }
     }
 
     /// Avatar adımında büyük önizleme; ad adımında küçülür, dokununca avatara geri döner
@@ -196,9 +207,74 @@ struct GirisEkrani: View {
 
     // MARK: Adımlar
 
+    private var ilkAdim: some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 6) {
+                Text("TUS'a birlikte çalışalım").font(.title.bold())
+                Text("İlerlemen hesabında durur, telefon değiştirsen de kaybolmaz.").font(.subheadline).foregroundStyle(Color.soluk)
+            }
+            .multilineTextAlignment(.center)
+            .padding(.bottom, 14)
+            SignInWithAppleButton(.continue) { r in
+                nonce = Rastgele.metin()
+                r.requestedScopes = [.email]
+                r.nonce = Rastgele.ozet(nonce)
+            } onCompletion: { apple($0) }
+                .signInWithAppleButtonStyle(renk == .dark ? .white : .black)
+                .id(renk)
+                .frame(height: 52)
+                .clipShape(Capsule())
+                .accessibilityIdentifier("appleIleGir")
+            if let istemci = secenekler?.google {
+                yol("Google ile devam et", "googleIleGir") { Image("google").resizable().frame(width: 20, height: 20) } is: {
+                    yap {
+                        do {
+                            let g = try await google.gir(istemci: istemci)
+                            try await hesap.kimlikle("google", belge: g.belge, nonce: g.nonce, depo, odalar)
+                        } catch is CancellationError {}
+                    }
+                }
+            }
+            yol("Mail ile devam et", "mailleGir") { Image(systemName: "envelope.fill").font(.subheadline) } is: { hata = nil; maille = true }
+        }
+        .disabled(bekle)
+        .opacity(bekle ? 0.5 : 1)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func yol(_ ad: String, _ kimlik: String, @ViewBuilder simge: () -> some View, is islem: @escaping () -> Void) -> some View {
+        Button(action: islem) {
+            HStack(spacing: 8) {
+                simge()
+                Text(ad).font(.body.weight(.semibold))
+            }
+            .foregroundStyle(Color.yazi)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(Color.kart, in: Capsule())
+            .overlay { Capsule().strokeBorder(Color.yazi.opacity(0.16)) }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(SatirBasinci())
+        .accessibilityIdentifier(kimlik)
+    }
+
+    private func apple(_ sonuc: Result<ASAuthorization, Error>) {
+        switch sonuc {
+        case .success(let y):
+            guard let k = y.credential as? ASAuthorizationAppleIDCredential, let b = k.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else {
+                return hata = "Apple girişi tamamlanamadı, yeniden dene."
+            }
+            let n = nonce
+            yap { try await hesap.kimlikle("apple", belge: b, nonce: n, depo, odalar) }
+        case .failure(let e):
+            // Vazgeçince mesaj yok
+            if (e as? ASAuthorizationError)?.code != .canceled { hata = "Apple girişi açılamadı. iPhone'unda Apple hesabının açık olduğuna bak." }
+        }
+    }
+
     private var mailAdimi: some View {
         Group {
-            baslik("TUS kartlarına giriş", "Mailine 6 haneli bir kod göndereceğiz. Şifre yok. Hesabın yoksa otomatik açılır.")
+            baslik("Mail adresin", "6 haneli bir kod göndereceğiz. Şifre yok. Hesabın yoksa otomatik açılır.")
             alan(.mail, TextField("Mail adresi", text: $mail, prompt: Text(verbatim: "mail@ornek.com"))
                 .keyboardType(.emailAddress)
                 .textContentType(.emailAddress)
@@ -211,6 +287,7 @@ struct GirisEkrani: View {
                 .buttonStyle(AnaDugme())
                 .disabled(bekle || !mail.contains("@"))
                 .accessibilityIdentifier("kodGonder")
+            Button("Diğer giriş yolları") { odak = nil; hata = nil; maille = false }.font(.footnote).disabled(bekle)
         }
     }
 
@@ -298,5 +375,14 @@ struct GirisEkrani: View {
         yap(klavyeKapat: true) {
             do { try await hesap.giris(mail, kod, depo, odalar) } catch { kod = ""; yanlis += 1; odak = .kod; throw error }
         }
+    }
+}
+
+/// Geniş düğmeler basılınca az küçülür
+private struct SatirBasinci: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
     }
 }

@@ -100,7 +100,7 @@ struct DersEkrani: View {
                     .buttonStyle(AnaDugme())
                     .padding(.vertical, 6)
                 NavigationLink(value: KartYolu.deste(.pin(ders: ders.kod))) {
-                    Satir(ad: "Pinlenenler", alt: pin > 0 ? "\(pin) kart" : "Henüz pinli kart yok")
+                    Satir(ad: "Beğendiklerin", alt: pin > 0 ? "\(pin) kart" : "Kartın köşesindeki kalbe basınca burada toplanır")
                 }
                 .disabled(pin == 0)
                 Text("Üniteler").font(.headline).padding(.top, 12)

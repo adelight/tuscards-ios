@@ -97,14 +97,10 @@ struct OdalarEkrani: View {
     }
 
     private var internetYok: some View {
-        ContentUnavailableView {
-            Label("Odalar için internet gerekli", systemImage: "wifi.slash")
-        } description: {
-            Text("Kartların internetsiz de çalışır. Bağlanınca odalar kendiliğinden gelir.")
-        } actions: {
+        BosEkran(sahne: .kopuk, baslik: "Odalar için internet gerekli", metin: "Kartların internetsiz de çalışır. Bağlanınca odalar kendiliğinden gelir.") {
             Button("Kartlara git") { g.sec(.kartlar) }.buttonStyle(KapsulDugme())
         }
-        .padding(.top, 80)
+        .padding(.top, 40)
     }
 
     // MARK: Keşfet
@@ -176,8 +172,7 @@ struct OdalarEkrani: View {
     private var benim: some View {
         VStack(spacing: 12) {
             if odalar.odalar.isEmpty, !odalar.yuklendi, odalar.baglantiHatasi == nil { OdaIskeleti(adet: 2) } else if odalar.odalar.isEmpty {
-                ContentUnavailableView("Henüz bir odan yok", systemImage: "person.3",
-                                       description: Text("Oda kur, arkadaşının davetiyle gir ya da Keşfet'ten bir odaya katıl."))
+                BosEkran(sahne: .oda, baslik: "Henüz bir odan yok", metin: "Oda kur, arkadaşının davetiyle gir ya da Keşfet'ten bir odaya katıl.")
                     .padding(.vertical, 24)
             }
             ForEach(odalar.odalar) { o in
@@ -188,7 +183,7 @@ struct OdalarEkrani: View {
     }
 
     private func satir(_ o: Oda) -> some View {
-        let calisan = o.uyeler.filter { $0.cevrim == .calisiyor }.count
+        let calisan = o.uyeler.filter { $0.cevrim?.calisir == true }.count
         let cevrimici = o.uyeler.filter { $0.cevrim != nil }.count
         return HStack(spacing: 14) {
             OdaKaresi(avatarlar: o.uyeler.sorted { ($0.cevrim != nil ? 1 : 0) > ($1.cevrim != nil ? 1 : 0) }.prefix(4).map { $0.avatar ?? "" })
@@ -382,8 +377,7 @@ private struct SampiyonListesi: View {
             DonemSecici(donem: $donem)
             if let l = liste {
                 if l.isEmpty {
-                    ContentUnavailableView("Kürsü boş", systemImage: "crown",
-                                           description: Text("\(donem.ad) henüz kimse çalışmamış. Sayacı başlat, ilk sen ol."))
+                    BosEkran(sahne: .kursu, baslik: "Kürsü boş", metin: "\(donem.ad) henüz kimse çalışmamış. Sayacı başlat, ilk sen ol.")
                         .padding(.vertical, 24)
                 } else {
                     TimelineView(.periodic(from: .now, by: 1)) { z in
@@ -419,7 +413,7 @@ private struct SampiyonListesi: View {
         let bir = u.sira == 1
         return VStack(spacing: 6) {
             Image(systemName: "crown.fill").font(.title3).opacity(bir ? 1 : 0).accessibilityHidden(true)
-            Avatar(kod: u.avatar, boy: bir ? 84 : 64, durum: u.durum.flatMap(Cevrim.init(rawValue:)), zemin: .arka)
+            Avatar(kod: u.avatar, boy: bir ? 84 : 64, durum: u.cevrim, zemin: .arka)
             Text(u.ben ? "Sen" : u.ad).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
             VStack(spacing: 2) {
                 Text("\(u.sira)").font(.title2.bold())
@@ -435,7 +429,7 @@ private struct SampiyonListesi: View {
     private func satir(_ u: Sampiyon, _ t: Date) -> some View {
         HStack(spacing: 12) {
             Text("\(u.sira)").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Color.soluk).frame(minWidth: 24)
-            Avatar(kod: u.avatar, boy: 38, durum: u.durum.flatMap(Cevrim.init(rawValue:)))
+            Avatar(kod: u.avatar, boy: 38, durum: u.cevrim)
             Text(u.ben ? "\(u.ad) (sen)" : u.ad).font(.subheadline.weight(.semibold)).lineLimit(1)
             Spacer(minLength: 8)
             Text(saatYazi(u.toplam(t))).font(.subheadline.weight(.medium)).monospacedDigit()
@@ -651,7 +645,7 @@ private struct OdaEkrani: View {
             Avatar(kod: u.avatar, boy: 44, durum: u.cevrim)
             VStack(alignment: .leading, spacing: 2) {
                 Text(u.ben ? "\(u.ad) (sen)" : u.ad).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(u.baslangic != nil ? u.ders ?? "Çalışıyor" : u.cevrim == .calisiyor ? "Kart çalışıyor" : u.cevrim?.ad ?? "Çevrimdışı")
+                Text(durumYazisi(u.cevrim, ders: u.ders, son: u.son))
                     .font(.caption).foregroundStyle(u.cevrim?.renk ?? Color.soluk).lineLimit(1)
             }
             Spacer(minLength: 8)

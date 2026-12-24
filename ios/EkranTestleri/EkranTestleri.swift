@@ -29,13 +29,18 @@ final class EkranTestleri: XCTestCase {
     private func ac() {
         app.launchEnvironment["SUNUCU"] = "http://127.0.0.1:4100"
         app.launch()
-        let mail = app.textFields["mailAlani"], ana = app.buttons["bugunBasla"]
+        let mail = app.buttons["mailleGir"], ana = app.buttons["bugunBasla"]
         for _ in 0..<60 where !mail.exists && !ana.exists { sleep(1) }
         if mail.exists { giris("deneme@ornek.com", ad: "deneme_1") }
         XCTAssertTrue(ana.waitForExistence(timeout: 20))
     }
 
     private func giris(_ mail: String, ad: String, cekim: Bool = false) {
+        XCTAssertTrue(app.buttons["mailleGir"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["appleIleGir"].exists)
+        sleep(1)
+        if cekim { cek("17-giris-ilk") }
+        bas("mailleGir")
         if cekim { cek("18-giris-mail") }
         yaz("mailAlani", mail)
         bas("kodGonder")
@@ -86,7 +91,7 @@ final class EkranTestleri: XCTestCase {
         let b = app.buttons[onay].firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 5), onay)
         b.tap()
-        XCTAssertTrue(app.textFields["mailAlani"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["mailleGir"].waitForExistence(timeout: 30))
     }
 
     /// Çıkıp girince ilerleme hesaptan geri gelir; hesap silinince yeni hesap boş başlar
@@ -98,7 +103,7 @@ final class EkranTestleri: XCTestCase {
         if app.buttons["sik-A"].exists { app.buttons["sik-A"].tap() } else {
             for _ in 0..<8 where !app.buttons["bilemedim"].isEnabled { app.buttons["cevap-0"].tap() }
         }
-        bas("pin")
+        bas("begen")
         bas("bilemedim")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         sekme("Ayarlar")
@@ -234,28 +239,14 @@ final class EkranTestleri: XCTestCase {
         kaydir(0.85, 0.15)
         secili("Kartlar")
         XCTAssertTrue(app.staticTexts["Üniteler"].exists)
-        // Sistem çubuğu: açık sekmeye basınca başa döner, sürükleyince parmağın altındaki açılır
+        // Açık sekmeye basınca başa döner
         bas("sekme-Kartlar")
         XCTAssertTrue(app.buttons["bugunBasla"].waitForExistence(timeout: 5), "açık sekmeye basınca başa dönmedi")
-        app.buttons["sekme-Kartlar"].firstMatch.press(forDuration: 0.5, thenDragTo: app.buttons["sekme-Profil"].firstMatch, withVelocity: 300, thenHoldForDuration: 0.3)
-        sleep(1)
-        cek("65-sistem-surukle")
-        // Çubuk Ayarlar'dan değişir
-        bas("sekme-Ayarlar")
-        app.segmentedControls["cubukTuru"].buttons["Özel"].tap()
-        sleep(1)
-        cek("66-cubuk-ozel")
-        bas("sekme-Profil")
-        XCTAssertTrue(app.staticTexts["profilAdi"].waitForExistence(timeout: 5))
-        bas("sekme-Ayarlar")
-        app.segmentedControls["cubukTuru"].buttons["Standart"].tap()
-        sleep(1)
-        secili("Ayarlar")
         app.terminate()
         app.launchArguments = ["-tema", "koyu"]
         ac()
         sleep(1)
-        cek("67-sistem-koyu")
+        cek("67-cubuk-koyu")
         bas("bugunBasla")
         XCTAssertTrue(app.staticTexts["1 / 20"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["sekme-Kartlar"].exists, "kart çalışırken çubuk duruyor")
@@ -264,7 +255,6 @@ final class EkranTestleri: XCTestCase {
     /// Alt çubukta basılı tutup sürüklemek parmağın altındaki sekmeyi açar
     func testCubukSurukle() {
         continueAfterFailure = false
-        app.launchArguments = ["-cubuk", "ozel"]
         ac()
         func surukle(_ a: String, _ b: String) {
             app.buttons["sekme-\(a)"].press(forDuration: 0.5, thenDragTo: app.buttons["sekme-\(b)"], withVelocity: 300, thenHoldForDuration: 0.3)
@@ -301,7 +291,7 @@ final class EkranTestleri: XCTestCase {
         app.terminate()
         for (i, (m, tema)) in [("0.3", "acik"), ("0.43", "acik"), ("0.3", "koyu"), ("0.43", "koyu")].enumerated() {
             app.launchEnvironment["MERCEK"] = m
-            app.launchArguments = ["-tema", tema, "-cubuk", "ozel"]
+            app.launchArguments = ["-tema", tema]
             ac()
             sleep(3)
             cek("35-mercek-\(i)")
@@ -337,7 +327,7 @@ final class EkranTestleri: XCTestCase {
                 XCTAssertTrue(app.staticTexts["2 / 20"].waitForExistence(timeout: 5))
                 bas("geriAl")
                 XCTAssertTrue(app.staticTexts["1 / 20"].waitForExistence(timeout: 5))
-                bas("pin")
+                bas("begen")
             }
             if acikGoruldu && sikliGoruldu { break }
             bas("bilemedim")

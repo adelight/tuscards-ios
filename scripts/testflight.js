@@ -58,15 +58,19 @@ async function uygulamaBul(d) {
   return u.id;
 }
 
-/** Uygulama kimliğinde bildirim yetkisi kapalıysa açar */
-async function bildirimYetkisi(d) {
+/** Uygulama kimliğinde kapalı olan yetkileri açar: bildirim ve Apple ile giriş */
+async function yetkiler(d) {
   const b = (await api(d, `bundleIds?filter[identifier]=${PAKET}&limit=50`)).find((x) => x.attributes.identifier === PAKET);
   if (!b) throw new Error(`Apple hesabında ${PAKET} kimliği yok`);
-  if ((await api(d, `bundleIds/${b.id}/bundleIdCapabilities`)).some((x) => x.attributes.capabilityType === "PUSH_NOTIFICATIONS")) return;
-  await api(d, "bundleIdCapabilities", {
-    type: "bundleIdCapabilities", attributes: { capabilityType: "PUSH_NOTIFICATIONS" },
-    relationships: { bundleId: { data: { type: "bundleIds", id: b.id } } },
-  });
+  const acik = (await api(d, `bundleIds/${b.id}/bundleIdCapabilities`)).map((x) => x.attributes.capabilityType);
+  for (const attributes of [
+    { capabilityType: "PUSH_NOTIFICATIONS" },
+    { capabilityType: "APPLE_ID_AUTH", settings: [{ key: "APPLE_ID_AUTH_APP_CONSENT", options: [{ key: "PRIMARY_APP_CONSENT", enabled: true }] }] },
+  ]) {
+    if (acik.includes(attributes.capabilityType)) continue;
+    await api(d, "bundleIdCapabilities", { type: "bundleIdCapabilities", attributes, relationships: { bundleId: { data: { type: "bundleIds", id: b.id } } } });
+    console.log(`Yetki açıldı: ${attributes.capabilityType}`);
+  }
 }
 
 async function eklentiKimligi(d) {
@@ -139,7 +143,7 @@ async function cokme(d) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
     const d = ortamOku(process.env), [, , is, deger] = process.argv;
-    if (is === "kontrol") { await uygulamaBul(d); await eklentiKimligi(d); await bildirimYetkisi(d); console.log("Anahtarlar ve uygulama kaydı doğru"); }
+    if (is === "kontrol") { await uygulamaBul(d); await eklentiKimligi(d); await yetkiler(d); console.log("Anahtarlar ve uygulama kaydı doğru"); }
     else if (is === "anahtar") writeFileSync(deger, d.anahtar.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
     else if (is === "davet") await davet(d, deger);
     else if (is === "durum") await durum(d);

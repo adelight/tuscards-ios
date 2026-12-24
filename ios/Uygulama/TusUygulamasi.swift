@@ -70,7 +70,7 @@ private struct Kok: View {
             case .yukleniyor:
                 AnaIskelet()
             case .hata(let m):
-                ContentUnavailableView("Açılamadı", systemImage: "exclamationmark.triangle", description: Text(m))
+                BosEkran(sahne: .saskin, baslik: "Açılamadı", metin: m)
             case .kayitBozuk:
                 bozuk
             case .hazir:
@@ -80,11 +80,7 @@ private struct Kok: View {
     }
 
     private var bozuk: some View {
-        ContentUnavailableView {
-            Label("İlerleme okunamadı", systemImage: "exclamationmark.triangle")
-        } description: {
-            Text("Kayıt dosyası bozulmuş. Yedeğin varsa yükle. Bozuk dosya silinmez, kopyası saklanır.")
-        } actions: {
+        BosEkran(sahne: .saskin, baslik: "İlerleme okunamadı", metin: "Kayıt dosyası bozulmuş. Yedeğin varsa yükle. Bozuk dosya silinmez, kopyası saklanır.") {
             Button("Yedekten yükle") { dosyaSec = true }
             Button("Sıfırdan başla", role: .destructive) { sifirla = true }
         }
@@ -103,7 +99,6 @@ private struct Sekmeler: View {
     @Environment(OdaDepo.self) private var odalar
     @Environment(HesapDepo.self) private var hesap
     @State private var g = Gezinti()
-    @AppStorage("cubuk") private var cubuk = CubukTuru.standart
     @Environment(\.scenePhase) private var evre
 
     @ViewBuilder private func ekran(_ s: Sekme) -> some View {
@@ -126,12 +121,7 @@ private struct Sekmeler: View {
                         .scrollIndicators(.hidden))
                 }
                 .ignoresSafeArea()
-                if !g.cubukGizli {
-                    switch cubuk {
-                    case .standart: SistemCubugu().transition(.offset(y: 120).combined(with: .opacity))
-                    case .ozel: AltCubuk().transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
+                if !g.cubukGizli { AltCubuk().transition(.move(edge: .bottom).combined(with: .opacity)) }
             }
             .ignoresSafeArea(.keyboard)
             .animation(.snappy(duration: 0.25), value: g.cubukGizli)

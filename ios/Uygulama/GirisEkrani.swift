@@ -36,10 +36,11 @@ struct KullaniciAdiAlani: View {
         .sensoryFeedback(trigger: durum) { _, y in y == .alinmis ? .error : nil }
         // Yazmayı bırakınca sorulur; yeni harf gelince önceki soru iptal olur
         .task(id: ad) {
-            guard durum == .bakiliyor else { return }
+            // Duruma bakılmaz: ad tek seferde dolunca bu iş, yukarıdaki onChange'den önce başlayabiliyor
+            let sorulan = ad
+            guard sorulan.count >= 3, sorulan != hesap.hesap?.ad else { return }
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
-            let sorulan = ad
             do {
                 let uygun = try await hesap.adUygun(sorulan)
                 if sorulan == ad, !Task.isCancelled { durum = uygun ? .uygun : .alinmis }

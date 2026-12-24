@@ -75,7 +75,7 @@ struct ArkadasPaneli: View {
     private var ekleAlani: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                TextField("Kullanıcı adı", text: $ad)
+                TextField("Arkadaşının kullanıcı adı", text: $ad)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.send)

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct AyarlarEkrani: View {
     @Environment(Depo.self) private var depo
     @AppStorage("tema") private var tema = Tema.sistem
+    @AppStorage("cubuk") private var cubuk = CubukTuru.standart
     @AppStorage("hatirlatma") private var hatirlatma = false
     @AppStorage("hatirlatmaDakika") private var dakika = 20 * 60
     @AppStorage("odaBildirimi") private var odaBildirimi = true
@@ -27,6 +28,11 @@ struct AyarlarEkrani: View {
                             .pickerStyle(.segmented)
                             .accessibilityIdentifier("tema")
                     } header: { Text("Görünüm") } footer: { Text("Sistem seçiliyken iPhone'un ayarına uyar.") }
+                    Section {
+                        Picker("Alt çubuk", selection: $cubuk) { ForEach(CubukTuru.allCases) { Text($0.ad).tag($0) } }
+                            .pickerStyle(.segmented)
+                            .accessibilityIdentifier("cubukTuru")
+                    } header: { Text("Alt çubuk") } footer: { Text("Standart iPhone'un kendi çubuğu, Özel bizim tasarladığımız.") }
                     Section("Çalışma") {
                         Stepper("Günlük hedef: \(depo.hedef) kart", value: Binding(get: { depo.hedef }, set: { depo.hedefKoy($0) }), in: 5...500, step: 5)
                         Toggle("Günlük hatırlatma", isOn: $hatirlatma).tint(.yazi.opacity(0.45))

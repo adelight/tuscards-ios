@@ -213,7 +213,7 @@ final class EkranTestleri: XCTestCase {
         continueAfterFailure = false
         ac()
         let sira = ["Kartlar", "Sayaç", "Odalar", "Profil", "Ayarlar"]
-        func secili(_ ad: String) { XCTAssertTrue(app.buttons["sekme-\(ad)"].isSelected, "\(ad) seçili değil") }
+        func secili(_ ad: String) { XCTAssertTrue(app.buttons["sekme-\(ad)"].firstMatch.isSelected, "\(ad) seçili değil") }
         secili("Kartlar")
         kaydir(0.6, 0.45, hiz: 100) // yavaş ve az: yerine döner
         secili("Kartlar")
@@ -234,11 +234,37 @@ final class EkranTestleri: XCTestCase {
         kaydir(0.85, 0.15)
         secili("Kartlar")
         XCTAssertTrue(app.staticTexts["Üniteler"].exists)
+        // Sistem çubuğu: açık sekmeye basınca başa döner, sürükleyince parmağın altındaki açılır
+        bas("sekme-Kartlar")
+        XCTAssertTrue(app.buttons["bugunBasla"].waitForExistence(timeout: 5), "açık sekmeye basınca başa dönmedi")
+        app.buttons["sekme-Kartlar"].firstMatch.press(forDuration: 0.5, thenDragTo: app.buttons["sekme-Profil"].firstMatch, withVelocity: 300, thenHoldForDuration: 0.3)
+        sleep(1)
+        cek("65-sistem-surukle")
+        // Çubuk Ayarlar'dan değişir
+        bas("sekme-Ayarlar")
+        app.segmentedControls["cubukTuru"].buttons["Özel"].tap()
+        sleep(1)
+        cek("66-cubuk-ozel")
+        bas("sekme-Profil")
+        XCTAssertTrue(app.staticTexts["profilAdi"].waitForExistence(timeout: 5))
+        bas("sekme-Ayarlar")
+        app.segmentedControls["cubukTuru"].buttons["Standart"].tap()
+        sleep(1)
+        secili("Ayarlar")
+        app.terminate()
+        app.launchArguments = ["-tema", "koyu"]
+        ac()
+        sleep(1)
+        cek("67-sistem-koyu")
+        bas("bugunBasla")
+        XCTAssertTrue(app.staticTexts["1 / 20"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["sekme-Kartlar"].exists, "kart çalışırken çubuk duruyor")
     }
 
     /// Alt çubukta basılı tutup sürüklemek parmağın altındaki sekmeyi açar
     func testCubukSurukle() {
         continueAfterFailure = false
+        app.launchArguments = ["-cubuk", "ozel"]
         ac()
         func surukle(_ a: String, _ b: String) {
             app.buttons["sekme-\(a)"].press(forDuration: 0.5, thenDragTo: app.buttons["sekme-\(b)"], withVelocity: 300, thenHoldForDuration: 0.3)
@@ -275,7 +301,7 @@ final class EkranTestleri: XCTestCase {
         app.terminate()
         for (i, (m, tema)) in [("0.3", "acik"), ("0.43", "acik"), ("0.3", "koyu"), ("0.43", "koyu")].enumerated() {
             app.launchEnvironment["MERCEK"] = m
-            app.launchArguments = ["-tema", tema]
+            app.launchArguments = ["-tema", tema, "-cubuk", "ozel"]
             ac()
             sleep(3)
             cek("35-mercek-\(i)")
@@ -331,7 +357,7 @@ final class EkranTestleri: XCTestCase {
     }
 
     private func sekme(_ ad: String) {
-        let b = app.buttons["sekme-\(ad)"]
+        let b = app.buttons["sekme-\(ad)"].firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 10), ad)
         b.tap()
     }

@@ -31,6 +31,7 @@ struct TusUygulamasi: App {
                 .onAppear { tema.uygula() }
                 .onChange(of: tema) { tema.uygula() }
                 .onChange(of: evre) {
+                    if evre != .active { depo.diskeYaz() }
                     if evre == .active {
                         tema.uygula()
                         odalar.acik = true
@@ -102,6 +103,7 @@ private struct Sekmeler: View {
     @Environment(OdaDepo.self) private var odalar
     @Environment(HesapDepo.self) private var hesap
     @State private var g = Gezinti()
+    @AppStorage("cubuk") private var cubuk = CubukTuru.standart
     @Environment(\.scenePhase) private var evre
 
     @ViewBuilder private func ekran(_ s: Sekme) -> some View {
@@ -124,7 +126,12 @@ private struct Sekmeler: View {
                         .scrollIndicators(.hidden))
                 }
                 .ignoresSafeArea()
-                if !g.cubukGizli { AltCubuk().transition(.move(edge: .bottom).combined(with: .opacity)) }
+                if !g.cubukGizli {
+                    switch cubuk {
+                    case .standart: SistemCubugu().transition(.offset(y: 120).combined(with: .opacity))
+                    case .ozel: AltCubuk().transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
             }
             .ignoresSafeArea(.keyboard)
             .animation(.snappy(duration: 0.25), value: g.cubukGizli)

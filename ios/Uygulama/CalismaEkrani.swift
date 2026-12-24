@@ -30,25 +30,32 @@ struct CalismaEkrani: View {
                     .accessibilityIdentifier("geriAl")
             }
         }
-        .onAppear { if oturum == nil { basla() } }
+        .task { if oturum == nil { await basla() } }
     }
 
-    private func basla() {
-        oturum = Oturum(depo.kartlariSec(deste))
+    private func basla() async {
+        oturum = Oturum(await depo.kartlariSec(deste))
         bos = oturum == nil
     }
 
-    // Önce kaydet: kayıt başarısızsa kart yerine döner. Sonraki kart, atılan kart ekrandan çıkınca gelir
-    private func cevapla(_ bildi: Bool) {
-        guard let o = oturum, !cekim.ucuyor, o.acildi, !bildi || o.bildimSecilebilir,
-              let islem = depo.cevap(o.simdiki.id, bildi) else { return cekim.don() }
-        cekim.ucur(bildi: bildi) { oturum?.cevapla(bildi, islem: islem) }
+    // Atılan kart kendi başına uçar, sıradaki o an tutulabilir. Son kartta ise sonuç, kart ekrandan çıkınca gelir
+    private func cevapla(_ bildi: Bool, _ hiz: CGFloat) {
+        guard let o = oturum, !cekim.ucuyor, o.acildi, !bildi || o.bildimSecilebilir else { return cekim.don() }
+        var yeni = o
+        yeni.cevapla(bildi, islem: depo.cevap(o.simdiki.id, bildi))
+        if yeni.durum.bitti {
+            cekim.ucur(bildi: bildi, hiz: hiz) { oturum = yeni }
+        } else {
+            cekim.at(Ucan(id: anahtar(o.durum), kart: o.simdiki, acilan: o.durum.acilan, sik: o.durum.sik), bildi: bildi, hiz: hiz) { oturum = yeni }
+        }
     }
 
     private func geriAl() {
         guard !cekim.ucuyor, let islem = oturum?.sonIslem, depo.geriAl(islem) else { return }
-        withAnimation(.easeOut(duration: 0.2)) { oturum?.geriAl() }
+        cekim.geriGetir { oturum?.geriAl() }
     }
+
+    private func anahtar(_ d: Oturum.Durum) -> String { "\(d.tur)-\(d.yer)" }
 
     // MARK: Kart
 
@@ -65,19 +72,19 @@ struct CalismaEkrani: View {
             }
             .font(.caption.weight(.medium))
             CubukCizgisi(sonuclar: d.sonuclar, toplam: d.sira.count)
-            KartDestesi(oturum: o, anahtar: "\(d.tur)-\(d.yer)", cekim: cekim,
+            KartDestesi(oturum: o, anahtar: anahtar(d), cekim: cekim,
                         ac: { if !cekim.ucuyor { oturum?.ac() } }, sec: { if !cekim.ucuyor { oturum?.sec($0) } }, at: cevapla)
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 12) {
-                Button { cevapla(true) } label: { yazi("Bildim", "\(depo.gunSonra(k.id)) gün sonra hatırlat") }
+                Button { cevapla(true, 0) } label: { yazi("Bildim", "\(depo.gunSonra(k.id)) gün sonra hatırlat") }
                     .buttonStyle(CamDugme(dolgu: .yesilDolgu, renk: .yesil))
                     .disabled(!o.bildimSecilebilir)
                     .accessibilityIdentifier("bildim")
                     .modifier(DugmeVurgusu(c: cekim, sag: false))
-                Button { cevapla(false) } label: { yazi("Bilemedim", "Tur sonunda hatırlat") }
+                Button { cevapla(false, 0) } label: { yazi("Bilemedim", "Tur sonunda hatırlat") }
                     .buttonStyle(CamDugme(dolgu: .kirmiziDolgu, renk: .kirmizi))
                     .disabled(!o.acildi)
                     .accessibilityIdentifier("bilemedim")
@@ -130,7 +137,7 @@ struct CalismaEkrani: View {
                     .kutu()
                 }
                 if deste != .gunluk {
-                    Button("Yeniden başla") { basla() }.buttonStyle(AnaDugme(dolgu: .girdi, renk: .yazi))
+                    Button("Yeniden başla") { Task { await basla() } }.buttonStyle(AnaDugme(dolgu: .girdi, renk: .yazi))
                 }
                 Button("Bitir") { kapat() }.buttonStyle(AnaDugme(dolgu: .kart, renk: .yazi))
             }

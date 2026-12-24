@@ -144,7 +144,13 @@ struct KartGorunumu: View {
         }
     }
 
+    private static let resimler = NSCache<NSString, UIImage>()
+
+    /// Kart her çizildiğinde diskten okunmasın
     private func resim(_ dosya: String) -> UIImage? {
-        Bundle.main.resourceURL.flatMap { UIImage(contentsOfFile: $0.appending(path: "Veri/gorseller/\(dosya)").path) }
+        if let r = Self.resimler.object(forKey: dosya as NSString) { return r }
+        guard let u = Bundle.main.resourceURL, let r = UIImage(contentsOfFile: u.appending(path: "Veri/gorseller/\(dosya)").path) else { return nil }
+        Self.resimler.setObject(r, forKey: dosya as NSString)
+        return r
     }
 }

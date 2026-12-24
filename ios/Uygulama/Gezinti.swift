@@ -155,7 +155,7 @@ struct AltCubuk: View {
                     if !kalkik, Date() > sustur { g.sec(s) }
                 } label: {
                     HStack(spacing: 0) {
-                        ikon(s, secili, yaklasma(i))
+                        ikon(s, secili).modifier(IkonYaklasma(g: g, i: i, secili: secili))
                             .overlay(alignment: .topTrailing) {
                                 // Bekleyen arkadaşlık isteği
                                 if s == .profil, odalar.arkadaslar?.gelen.isEmpty == false { Circle().fill(Color.kirmizi).frame(width: 8, height: 8).offset(x: 3, y: -2) }
@@ -178,8 +178,7 @@ struct AltCubuk: View {
         .background {
             // Tek zemin sekmeden sekmeye kayar; sayfa çekilirken gidilen yöne uzar
             Capsule().fill(Color.yazi)
-                .scaleEffect(x: 1 + 0.16 * abs(g.surukleme), y: 1 - 0.10 * abs(g.surukleme),
-                             anchor: g.surukleme > 0 ? .leading : .trailing)
+                .modifier(ZeminUzama(g: g))
                 .matchedGeometryEffect(id: hedef, in: alan, isSource: false)
                 .opacity(kalkik ? 0 : 1)
         }
@@ -269,20 +268,32 @@ struct AltCubuk: View {
 
     // MARK: İkonlar
 
-    /// Sayfa çekilirken sıradaki sekmenin ikonu büyümeye başlar
-    private func yaklasma(_ i: Int) -> CGFloat {
-        let su = Sekme.allCases.firstIndex(of: g.sekme) ?? 0
-        return i == su + (g.surukleme > 0 ? 1 : -1) ? min(1, abs(g.surukleme)) : 0
-    }
-
-    private func ikon(_ s: Sekme, _ secili: Bool, _ y: CGFloat) -> some View {
+    private func ikon(_ s: Sekme, _ secili: Bool) -> some View {
         ZStack {
             Image(s.simge).resizable().opacity(secili ? 0 : 1)
             Image("\(s.simge)-dolu").resizable().opacity(secili ? 1 : 0).scaleEffect(secili ? 1 : 0.4)
         }
         .frame(width: 23, height: 23)
-        .scaleEffect(1 + 0.22 * y)
-        .rotationEffect(.degrees(secili ? 0 : -8 * y))
+    }
+}
+
+/// Sayfa çekilirken kapsül gidilen yöne uzar. Ayrı durur ki her karede bütün çubuk yeniden kurulmasın
+private struct ZeminUzama: ViewModifier {
+    let g: Gezinti
+    func body(content: Content) -> some View {
+        content.scaleEffect(x: 1 + 0.16 * abs(g.surukleme), y: 1 - 0.10 * abs(g.surukleme), anchor: g.surukleme > 0 ? .leading : .trailing)
+    }
+}
+
+/// Sayfa çekilirken sıradaki sekmenin ikonu büyümeye başlar
+private struct IkonYaklasma: ViewModifier {
+    let g: Gezinti
+    let i: Int
+    let secili: Bool
+    func body(content: Content) -> some View {
+        let su = Sekme.allCases.firstIndex(of: g.sekme) ?? 0
+        let y = i == su + (g.surukleme > 0 ? 1 : -1) ? min(1, abs(g.surukleme)) : 0
+        content.scaleEffect(1 + 0.22 * y).rotationEffect(.degrees(secili ? 0 : -8 * y))
     }
 }
 

@@ -153,6 +153,8 @@ final class HesapDepo {
         if e.hesap != id { e = Esit(hesap: id) }
         for _ in 0..<5 {
             let yerel = depo.esitVeri
+            guard await depo.kaydedildi() else { throw SunucuHatasi(kod: 0, mesaj: "Telefona kaydedilemedi.") }
+            guard hesap?.id == id else { return }
             let yaz = yerel != e.taban || e.giden != nil
             // Önceki yazmanın yanıtı gelmediyse önce ne olduğu sorulur
             let sor = e.giden != nil
@@ -167,9 +169,9 @@ final class HesapDepo {
             if y.yazildi || (y.damga != nil && y.damga == e.damga) {
                 e.taban = e.giden ?? e.taban
             } else if let s = y.icerik {
-                guard depo.uygula(EsitVeri.birlestir(taban: e.taban, yerel: depo.esitVeri, sunucu: s)) else {
-                    throw SunucuHatasi(kod: 0, mesaj: "Telefona kaydedilemedi.")
-                }
+                depo.uygula(EsitVeri.birlestir(taban: e.taban, yerel: depo.esitVeri, sunucu: s))
+                guard await depo.kaydedildi() else { throw SunucuHatasi(kod: 0, mesaj: "Telefona kaydedilemedi.") }
+                guard hesap?.id == id else { return }
                 e.taban = s
             } else if y.surum == 0 {
                 e.taban = EsitVeri()

@@ -1,0 +1,1 @@
+success ekran-61-testHesap+testMenu+testGezinti+testOturumlar+testKaydirma+testSayfaKaydirma+testCubukSurukle 8a1f6978024c67a13bdf26d48406990d5bd74dcb

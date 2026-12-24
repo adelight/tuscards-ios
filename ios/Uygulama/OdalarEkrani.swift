@@ -345,7 +345,7 @@ private struct OdaOnizleme: View {
                     if oda.sifreli {
                         SifreAlani(sifre: $sifre).focused($odak).onSubmit { if sifre.count >= 5 { katil() } }
                     }
-                    Text(oda.sifreli ? "Üyeler kullanıcı adını, avatarını, çevrimiçi olup olmadığını, çalıştığın dersi ve çalışma süreni görür. Odadan çıkınca bu bilgiler silinir." : "Herkese açık oda. Üyeleri kullanıcı adını, avatarını, çevrimiçi olup olmadığını, çalıştığın dersi ve çalışma süreni görür. Adın, avatarın ve süren Şampiyonlar'da herkese görünür. Odadan çıkınca bu bilgiler silinir.")
+                    Text(oda.sifreli ? "Üyeler kullanıcı adını, avatarını, çevrimiçi olup olmadığını, çalıştığın dersi, çalışma süreni ve mesajlarını görür. Odadan çıkınca bu bilgiler silinir." : "Herkese açık oda. Üyeleri kullanıcı adını, avatarını, çevrimiçi olup olmadığını, çalıştığın dersi ve çalışma süreni görür. Adın, avatarın ve süren Şampiyonlar'da herkese görünür. Odadan çıkınca bu bilgiler silinir.")
                         .font(.footnote).foregroundStyle(Color.soluk).padding(.top, 6)
                     if let hata { Text(hata).font(.footnote).foregroundStyle(Color.kirmizi) }
                     Button(oda.dolu ? "Oda dolu" : bekle ? "Katılıyorsun…" : "Odaya katıl") { katil() }
@@ -532,7 +532,7 @@ private struct OdaGirisi: View {
                     }
                 }
                 Section {} footer: {
-                    Text("Odadakiler kullanıcı adını, avatarını, çevrimiçi olup olmadığını, çalıştığın dersi ve çalışma süreni görür. Odadan çıkınca bu bilgiler silinir.")
+                    Text("Odadakiler kullanıcı adını, avatarını, çevrimiçi olup olmadığını, çalıştığın dersi, çalışma süreni ve varsa mesajlarını görür. Odadan çıkınca bu bilgiler silinir.")
                 }
                 .onChange(of: metin) {
                     hata = nil
@@ -598,6 +598,7 @@ private struct OdaEkrani: View {
                     .padding(18)
                     .kutu()
 
+                    if !o.herkese { SohbetSatiri(oda: o) }
                     DonemSecici(donem: $donem)
                     TimelineView(.periodic(from: .now, by: 1)) { z in
                         let sirali = o.uyeler.sorted { ($0.toplam(donem, z.date), $1.ad) > ($1.toplam(donem, z.date), $0.ad) }

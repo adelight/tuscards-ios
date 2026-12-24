@@ -542,6 +542,22 @@ final class EkranTestleri: XCTestCase {
         app.textFields["odaSifre"].typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7) + "tus2027")
         bas("acikOdaKatil")
         XCTAssertTrue(app.staticTexts["odaKodu"].waitForExistence(timeout: 20), "doğru şifreyle girilmedi")
+        // Sohbet: gelen mesaj okunur, bedava hakla yazılır, ikinci mesaj için çalışmak gerekir
+        XCTAssertNotNil(oda("mesaj", ["jeton": jeton, "kod": kilitli, "metin": "Hoş geldin, akşam 8'de başlıyoruz"])["hak"])
+        bas("sohbet")
+        XCTAssertTrue(app.staticTexts["Hoş geldin, akşam 8'de başlıyoruz"].waitForExistence(timeout: 10), "gelen mesaj görünmedi")
+        cek("60-sohbet")
+        yaz("mesajMetni", "Geldim, anatomiyle basliyorum")
+        bas("mesajGonder")
+        XCTAssertTrue(app.staticTexts["Geldim, anatomiyle basliyorum"].waitForExistence(timeout: 10), "mesaj gitmedi")
+        for _ in 0..<10 where app.textFields["mesajMetni"].isEnabled { sleep(1) }
+        XCTAssertFalse(app.textFields["mesajMetni"].isEnabled, "hak bitince yazılabiliyor")
+        sleep(1)
+        cek("61-sohbet-hak-bitti")
+        bas("sohbetBitti")
+        XCTAssertTrue(app.staticTexts["odaKodu"].waitForExistence(timeout: 5))
+        sleep(1)
+        cek("62-oda-sohbetli")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         // Gelen istek Profil sayfasında kabul edilir

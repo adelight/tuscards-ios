@@ -33,8 +33,35 @@ struct Oda: Decodable, Identifiable, Hashable {
     var sinir: Int
     /// Bu odadan bildirim geliyor mu
     var zil: Bool
+    var sonMesaj: SonMesaj?
     var uyeler: [Uye]
     var id: String { kod }
+}
+
+/// Oda sayfasındaki sohbet satırında görünen son mesaj
+struct SonMesaj: Decodable, Hashable {
+    var id: String
+    var ben: Bool
+    var ad: String
+    var metin: String
+}
+
+struct Sohbet: Decodable, Hashable {
+    struct Mesaj: Decodable, Identifiable, Hashable {
+        var id: String
+        /// Yazanın odadaki kimliği
+        var uye: String
+        var ben: Bool
+        var ad: String
+        var avatar: String?
+        var metin: String
+        var an: Int
+    }
+    var hak: Int
+    var hakSiniri: Int
+    /// Yeni hakka kalan çalışma süresi
+    var kalanSn: Int
+    var mesajlar: [Mesaj]
 }
 
 enum Donem: String, Encodable, CaseIterable, Identifiable {
@@ -145,7 +172,7 @@ final class OdaDepo {
         var jeton = Anahtarlik.jeton
         var uye: Uye?
         var ad: String?, kod: String?, gun: String?
-        var aciklama: String?, herkese: Bool?, ara: String?, donem: Donem?, sifre: String?, id: Int?, uyeId: String?, acik: Bool?
+        var aciklama: String?, herkese: Bool?, ara: String?, donem: Donem?, sifre: String?, id: Int?, uyeId: String?, acik: Bool?, metin: String?, mesajId: String?
     }
     private struct Yanit: Decodable { var odalar: [Oda]; var davetler: [Davet]; var kod: String? }
     private struct Liste<T: Decodable>: Decodable { var liste: [T] }
@@ -212,6 +239,10 @@ final class OdaDepo {
     }
     func zil(_ kod: String, _ acik: Bool, _ depo: Depo) async throws { try await gonder("zil", Istek(kod: kod, gun: depo.bugun, acik: acik)) }
     func alkisla(_ kod: String, _ uyeId: String, _ depo: Depo) async throws { try await gonder("alkis", Istek(kod: kod, gun: depo.bugun, uyeId: uyeId)) }
+    func sohbet(_ kod: String) async throws -> Sohbet { try await Sunucu.gonder("oda/mesajlar", Istek(kod: kod), Sohbet.self) }
+    func mesajYaz(_ kod: String, _ metin: String) async throws -> Sohbet { try await Sunucu.gonder("oda/mesaj", Istek(kod: kod, metin: metin), Sohbet.self) }
+    func mesajSil(_ kod: String, _ id: String) async throws -> Sohbet { try await Sunucu.gonder("oda/mesaj-sil", Istek(kod: kod, mesajId: id), Sohbet.self) }
+    func mesajSikayet(_ kod: String, _ id: String) async throws -> Sohbet { try await Sunucu.gonder("oda/mesaj-sikayet", Istek(kod: kod, mesajId: id), Sohbet.self) }
     func davetSil(_ kod: String, _ depo: Depo) async throws { try await gonder("davet-sil", Istek(kod: kod, gun: depo.bugun)) }
     func davetEt(_ id: Int, _ kod: String) async throws { _ = try await Sunucu.gonder("oda/davet", Istek(kod: kod, id: id), Tamam.self) }
 

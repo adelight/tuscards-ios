@@ -26,6 +26,7 @@ struct Oda: Decodable, Identifiable, Hashable {
     var ad: String
     var aciklama: String
     var herkese: Bool
+    var sifreli: Bool
     var sinir: Int
     var uyeler: [Uye]
     var id: String { kod }
@@ -42,6 +43,7 @@ struct AcikOda: Decodable, Identifiable, Hashable {
     var kod: String
     var ad: String
     var aciklama: String
+    var sifreli: Bool
     var sayi: Int
     var sinir: Int
     var calisan: Int
@@ -49,6 +51,26 @@ struct AcikOda: Decodable, Identifiable, Hashable {
     var avatarlar: [String]
     var id: String { kod }
     var dolu: Bool { sayi >= sinir }
+}
+
+struct Davet: Decodable, Identifiable, Hashable {
+    var kod: String
+    var ad: String
+    var kimden: String
+    var sayi: Int
+    var id: String { kod }
+}
+
+struct Arkadas: Decodable, Identifiable, Hashable {
+    var id: Int
+    var ad: String?
+    var avatar: String?
+}
+
+struct Arkadaslar: Decodable, Hashable {
+    var arkadaslar: [Arkadas]
+    var gelen: [Arkadas]
+    var giden: [Arkadas]
 }
 
 struct Sampiyon: Decodable, Identifiable, Hashable {
@@ -68,6 +90,8 @@ struct Sampiyon: Decodable, Identifiable, Hashable {
 @MainActor @Observable
 final class OdaDepo {
     private(set) var odalar: [Oda] = []
+    private(set) var davetler: [Davet] = []
+    private(set) var arkadaslar: Arkadaslar?
     private(set) var baglantiHatasi: String?
 
     /// Uygulama önde mi ve bir kart destesi açık mı; çevrimiçi noktası bunlardan çıkar
@@ -89,9 +113,9 @@ final class OdaDepo {
         var jeton = Anahtarlik.jeton
         var uye: Uye?
         var ad: String?, kod: String?, gun: String?
-        var aciklama: String?, herkese: Bool?, ara: String?, donem: Donem?
+        var aciklama: String?, herkese: Bool?, ara: String?, donem: Donem?, sifre: String?, id: Int?
     }
-    private struct Yanit: Decodable { var odalar: [Oda]; var kod: String? }
+    private struct Yanit: Decodable { var odalar: [Oda]; var davetler: [Davet]; var kod: String? }
     private struct Liste<T: Decodable>: Decodable { var liste: [T] }
     private struct Tamam: Decodable { var tamam: Bool }
 
@@ -114,6 +138,7 @@ final class OdaDepo {
     private func gonder(_ is: String, _ istek: Istek) async throws -> String? {
         let y = try await Sunucu.gonder("oda/\(`is`)", istek, Yanit.self)
         odalar = y.odalar
+        davetler = y.davetler
         odadaMi = !odalar.isEmpty
         baglantiHatasi = nil
         return y.kod
@@ -123,21 +148,23 @@ final class OdaDepo {
     func girisYapildi() { odadaMi = true }
     func sifirla() {
         odalar = []
+        davetler = []
+        arkadaslar = nil
         odadaMi = false
         baglantiHatasi = nil
     }
 
-    /// Durumunu bildirir ve odaları tazeler
-    func bildir(_ depo: Depo) async {
-        guard odadaMi else { return }
+    /// Durumunu bildirir ve odaları tazeler. Odası olmayan yalnızca Odalar sekmesindeyken sorar: davet gelmiş olabilir
+    func bildir(_ depo: Depo, zorla: Bool = false) async {
+        guard odadaMi || zorla else { return }
         do { try await gonder("durum", Istek(uye: uye(depo))) } catch is CancellationError {} catch {
             baglantiHatasi = error.localizedDescription
         }
     }
 
     /// Kurma ve katılma, girilen odanın kodunu döndürür
-    func kur(_ ad: String, aciklama: String, herkese: Bool, _ depo: Depo) async throws -> String? {
-        try await gonder("kur", Istek(uye: uye(depo), ad: ad, aciklama: aciklama, herkese: herkese))
+    func kur(_ ad: String, aciklama: String, sifre: String?, _ depo: Depo) async throws -> String? {
+        try await gonder("kur", Istek(uye: uye(depo), ad: ad, aciklama: aciklama, herkese: sifre == nil, sifre: sifre))
     }
     func kesfet(_ ara: String, _ depo: Depo) async throws -> [AcikOda] {
         try await Sunucu.gonder("oda/kesfet", Istek(gun: depo.bugun, ara: ara), Liste<AcikOda>.self).liste
@@ -146,6 +173,15 @@ final class OdaDepo {
         try await Sunucu.gonder("oda/sampiyonlar", Istek(gun: depo.bugun, donem: donem), Liste<Sampiyon>.self).liste
     }
     func sikayet(_ kod: String) async throws { _ = try await Sunucu.gonder("oda/sikayet", Istek(kod: kod), Tamam.self) }
-    func katil(_ kod: String, _ depo: Depo) async throws -> String? { try await gonder("katil", Istek(uye: uye(depo), kod: kod)) }
+    func katil(_ kod: String, sifre: String? = nil, _ depo: Depo) async throws -> String? {
+        try await gonder("katil", Istek(uye: uye(depo), kod: kod, sifre: sifre))
+    }
+    func davetSil(_ kod: String, _ depo: Depo) async throws { try await gonder("davet-sil", Istek(kod: kod, gun: depo.bugun)) }
+    func davetEt(_ id: Int, _ kod: String) async throws { _ = try await Sunucu.gonder("oda/davet", Istek(kod: kod, id: id), Tamam.self) }
+
+    func arkadasTazele() async throws { arkadaslar = try await Sunucu.gonder("arkadas/liste", Istek(), Arkadaslar.self) }
+    func arkadasEkle(_ ad: String) async throws { arkadaslar = try await Sunucu.gonder("arkadas/ekle", Istek(ad: ad), Arkadaslar.self) }
+    func arkadasKabul(_ id: Int) async throws { arkadaslar = try await Sunucu.gonder("arkadas/kabul", Istek(id: id), Arkadaslar.self) }
+    func arkadasSil(_ id: Int) async throws { arkadaslar = try await Sunucu.gonder("arkadas/sil", Istek(id: id), Arkadaslar.self) }
     func ayril(_ kod: String, _ depo: Depo) async throws { try await gonder("ayril", Istek(kod: kod, gun: depo.bugun)) }
 }

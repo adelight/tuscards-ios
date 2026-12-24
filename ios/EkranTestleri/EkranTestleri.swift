@@ -375,8 +375,10 @@ final class EkranTestleri: XCTestCase {
 
     /// Sunucuya hesapsız eski sürüm gibi istek atar: başkalarının odaları
     @discardableResult
-    private func oda(_ is: String, _ veri: [String: Any]) -> [String: Any] {
-        var r = URLRequest(url: URL(string: "http://127.0.0.1:4100/api/oda/\(`is`)")!)
+    private func oda(_ is: String, _ veri: [String: Any]) -> [String: Any] { sunucu("oda/\(`is`)", veri) }
+
+    private func sunucu(_ yol: String, _ veri: [String: Any]) -> [String: Any] {
+        var r = URLRequest(url: URL(string: "http://127.0.0.1:4100/api/\(yol)")!)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "content-type")
         r.httpBody = try? JSONSerialization.data(withJSONObject: veri)
@@ -442,6 +444,74 @@ final class EkranTestleri: XCTestCase {
         bas("odaKur")
         yaz("odaMetni", "Benim odam")
         cek("44-oda-kur")
+    }
+
+    /// Şifreli oda, arkadaşlık ve davet: karşı taraf sunucuya doğrudan konuşan ikinci bir hesaptır
+    func testArkadas() {
+        continueAfterFailure = false
+        ac()
+        _ = sunucu("hesap/kod", ["mail": "ada@ornek.com"])
+        let jeton = sunucu("hesap/giris", ["mail": "ada@ornek.com", "kod": "123456"])["jeton"] as? String ?? ""
+        _ = sunucu("hesap/ad", ["jeton": jeton, "ad": "dr_ada"])
+        _ = sunucu("hesap/avatar", ["jeton": jeton, "avatar": "baykus"])
+        let uye: [String: Any] = ["gun": "2026-12-24", "bugunSn": 0, "avatar": "baykus"]
+        let kilitli = oda("kur", ["jeton": jeton, "ad": "Kilitli oda", "sifre": "tus2027", "uye": uye])["kod"] as? String ?? ""
+        let davetli = oda("kur", ["jeton": jeton, "ad": "Davetli oda", "sifre": "tus2027", "uye": uye])["kod"] as? String ?? ""
+        XCTAssertFalse(kilitli.isEmpty || davetli.isEmpty)
+        _ = sunucu("arkadas/ekle", ["jeton": jeton, "ad": "deneme_1"])
+
+        // Listeden şifreyle girilir
+        sekme("Odalar")
+        let satir = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Kilitli oda'")).firstMatch
+        XCTAssertTrue(satir.waitForExistence(timeout: 20))
+        sleep(1)
+        cek("45-kesfet-kilitli")
+        satir.tap()
+        yaz("odaSifre", "yanlis1")
+        bas("acikOdaKatil")
+        XCTAssertTrue(app.staticTexts["Şifre yanlış"].waitForExistence(timeout: 10))
+        cek("46-sifre-yanlis")
+        app.textFields["odaSifre"].typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7) + "tus2027")
+        bas("acikOdaKatil")
+        XCTAssertTrue(app.staticTexts["odaKodu"].waitForExistence(timeout: 20), "doğru şifreyle girilmedi")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // Gelen istek kabul edilir
+        bas("arkadaslar")
+        XCTAssertTrue(app.buttons["kabul-dr_ada"].waitForExistence(timeout: 10))
+        sleep(1)
+        cek("47-istek")
+        bas("kabul-dr_ada")
+        XCTAssertTrue(app.staticTexts["Arkadaşların"].waitForExistence(timeout: 10))
+        yaz("arkadasAdi", "yok_boyle")
+        bas("arkadasEkle")
+        XCTAssertTrue(app.staticTexts["Bu adda biri yok"].waitForExistence(timeout: 10))
+        cek("48-arkadaslar")
+        bas("arkadasBitti")
+
+        // Davetle şifresiz girilir
+        let ben = (sunucu("arkadas/liste", ["jeton": jeton])["arkadaslar"] as? [[String: Any]])?.first?["id"] as? Int ?? 0
+        XCTAssertEqual(oda("davet", ["jeton": jeton, "kod": davetli, "id": ben])["tamam"] as? Bool, true)
+        XCTAssertTrue(app.buttons["davetKatil"].waitForExistence(timeout: 40), "davet görünmedi")
+        cek("49-davet")
+        bas("davetKatil")
+        XCTAssertTrue(app.staticTexts["odaKodu"].waitForExistence(timeout: 20), "davetle girilmedi")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // Kendi şifreli odasına arkadaşını çağırır
+        bas("odaKur")
+        yaz("odaMetni", "Bizim oda")
+        app.buttons["Şifresi olan"].tap()
+        yaz("odaSifre", "abc")
+        XCTAssertFalse(app.buttons["odaGonder"].isEnabled, "kısa şifre kabul edildi")
+        app.textFields["odaSifre"].typeText("12345")
+        cek("50-sifreli-kur")
+        bas("odaGonder")
+        bas("davetEt")
+        bas("davet-dr_ada")
+        XCTAssertTrue(app.buttons["Davet edildi"].waitForExistence(timeout: 10))
+        cek("51-davet-et")
+        XCTAssertEqual((oda("durum", ["jeton": jeton, "uye": uye])["davetler"] as? [[String: Any]])?.first?["ad"] as? String, "Bizim oda")
     }
 
     func testSayacOdaProfil() {

@@ -3,7 +3,7 @@ import TusCekirdek
 
 struct OdalarEkrani: View {
     private enum Sayfa: Hashable, Identifiable {
-        case kur, katil, bak(AcikOda)
+        case kur, katil, bak(AcikOda), arkadaslar
         var id: Self { self }
     }
     /// Bunlardan biri değişince liste yeniden istenir
@@ -35,6 +35,7 @@ struct OdalarEkrani: View {
                         Label(h, systemImage: "wifi.slash").font(.footnote).foregroundStyle(Color.kirmizi)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    ForEach(odalar.davetler) { DavetKarti(davet: $0) { kod in bolum = .benim; g.odaYolu = [kod] } }
                     switch bolum {
                     case .kesfet: kesfet
                     case .benim: benim
@@ -47,6 +48,18 @@ struct OdalarEkrani: View {
             .refreshable { await tazele() }
             .background(Color.arka)
             .anaSayfa("Çalışma odaları")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { sayfa = .arkadaslar } label: {
+                        Image(systemName: "person.badge.plus")
+                            .overlay(alignment: .topTrailing) {
+                                if odalar.arkadaslar?.gelen.isEmpty == false { Circle().fill(Color.kirmizi).frame(width: 9, height: 9).offset(x: 4, y: -4) }
+                            }
+                    }
+                    .accessibilityLabel(odalar.arkadaslar?.gelen.isEmpty == false ? "Arkadaşlar, bekleyen istek var" : "Arkadaşlar")
+                    .accessibilityIdentifier("arkadaslar")
+                }
+            }
             .navigationDestination(for: String.self) { OdaEkrani(kod: $0) }
             .sheet(item: $sayfa, onDismiss: {
                 guard let k = acilacak else { return }
@@ -58,6 +71,7 @@ struct OdalarEkrani: View {
                 case .kur: OdaGirisi(kur: true) { acilacak = $0 }
                 case .katil: OdaGirisi(kur: false) { acilacak = $0 }
                 case .bak(let o): OdaOnizleme(oda: o) { acilacak = $0 }
+                case .arkadaslar: ArkadaslarEkrani()
                 }
             }
         }
@@ -76,7 +90,8 @@ struct OdalarEkrani: View {
     }
 
     private func tazele() async {
-        await odalar.bildir(depo)
+        await odalar.bildir(depo, zorla: true)
+        try? await odalar.arkadasTazele()
         do {
             switch bolum {
             case .kesfet:
@@ -127,7 +142,7 @@ struct OdalarEkrani: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Açık odalar").font(.title3.bold())
+                    Text("Odalar").font(.title3.bold())
                     Text("Katılmak için bir odaya dokun").font(.footnote).foregroundStyle(Color.soluk)
                 }
                 if let l = acikOdalar {
@@ -136,7 +151,7 @@ struct OdalarEkrani: View {
                             .buttonStyle(SatirDugmesi())
                     }
                     if l.isEmpty {
-                        Text(ara.isEmpty ? "Henüz açık oda yok. İlkini sen kur." : "Bu aramaya uyan oda yok.")
+                        Text(ara.isEmpty ? "Henüz oda yok. İlkini sen kur." : "Bu aramaya uyan oda yok.")
                             .font(.subheadline).foregroundStyle(Color.soluk).frame(maxWidth: .infinity).padding(.vertical, 28)
                     }
                 } else if hata == nil {
@@ -161,7 +176,7 @@ struct OdalarEkrani: View {
         VStack(spacing: 12) {
             if odalar.odalar.isEmpty {
                 ContentUnavailableView("Henüz bir odan yok", systemImage: "person.3",
-                                       description: Text("Oda kur, arkadaşının koduyla gir ya da Keşfet'ten bir odaya katıl."))
+                                       description: Text("Oda kur, arkadaşının davetiyle gir ya da Keşfet'ten bir odaya katıl."))
                     .padding(.vertical, 24)
             }
             ForEach(odalar.odalar) { o in
@@ -179,7 +194,7 @@ struct OdalarEkrani: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
                     Text(o.ad).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    if !o.herkese { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(Color.soluk).accessibilityLabel("Kodla girilir") }
+                    if !o.herkese { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(Color.soluk).accessibilityLabel("Şifreli") }
                 }
                 Text(o.uyeler.count == 1 ? "Şimdilik yalnız sen varsın" : "\(o.uyeler.count) kişi" + (calisan > 0 ? " · \(calisan) kişi çalışıyor" : cevrimici > 0 ? " · \(cevrimici) çevrimiçi" : ""))
                     .font(.caption).foregroundStyle(o.uyeler.count == 1 ? Color.soluk : calisan > 0 ? Color.mavi : cevrimici > 0 ? Color.yesil : Color.soluk)
@@ -247,12 +262,17 @@ private struct SatirDugmesi: ButtonStyle {
 /// Odanın resmi, içindeki avatarlardan oluşur
 private struct OdaKaresi: View {
     let avatarlar: [String]
+    var kilitli = false
     var boy: CGFloat = 54
 
     var body: some View {
         let tek = avatarlar.count < 2, k = tek ? boy * 0.72 : boy * 0.4
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(k), spacing: 3), count: tek ? 1 : 2), spacing: 3) {
-            ForEach(Array(avatarlar.prefix(4).enumerated()), id: \.offset) { Avatar(kod: $1, boy: k) }
+        Group {
+            if kilitli { Image(systemName: "lock.fill").font(.system(size: boy * 0.36, weight: .semibold)) } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(k), spacing: 3), count: tek ? 1 : 2), spacing: 3) {
+                    ForEach(Array(avatarlar.prefix(4).enumerated()), id: \.offset) { Avatar(kod: $1, boy: k) }
+                }
+            }
         }
         .frame(width: boy, height: boy)
         .background(Color.vurguDolgu, in: RoundedRectangle(cornerRadius: boy * 0.3, style: .continuous))
@@ -279,7 +299,7 @@ private struct AcikOdaSatiri: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            OdaKaresi(avatarlar: oda.avatarlar)
+            OdaKaresi(avatarlar: oda.avatarlar, kilitli: oda.sifreli)
             VStack(alignment: .leading, spacing: 4) {
                 Text(oda.ad).font(.subheadline.weight(.semibold)).lineLimit(2)
                 if !oda.aciklama.isEmpty { Text(oda.aciklama).font(.caption).foregroundStyle(Color.soluk).lineLimit(2) }
@@ -305,6 +325,8 @@ private struct AcikOdaSatiri: View {
 private struct OdaOnizleme: View {
     let oda: AcikOda
     let girildi: (String) -> Void
+    @State private var sifre = ""
+    @FocusState private var odak: Bool
     @Environment(Depo.self) private var depo
     @Environment(OdaDepo.self) private var odalar
     @Environment(\.dismiss) private var kapat
@@ -315,16 +337,19 @@ private struct OdaOnizleme: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    OdaKaresi(avatarlar: oda.avatarlar, boy: 92)
+                    OdaKaresi(avatarlar: oda.avatarlar, kilitli: oda.sifreli, boy: 92)
                     Text(oda.ad).font(.title2.bold())
                     if !oda.aciklama.isEmpty { Text(oda.aciklama).font(.subheadline).foregroundStyle(Color.soluk) }
                     UyeSayisi(oda: oda)
-                    Text("Herkese açık oda. Üyeleri kullanıcı adını, avatarını, çevrimiçi olup olmadığını, çalıştığın dersi ve çalışma süreni görür. Adın, avatarın ve süren Şampiyonlar'da herkese görünür. Odadan çıkınca bu bilgiler silinir.")
+                    if oda.sifreli {
+                        SifreAlani(sifre: $sifre).focused($odak).onSubmit { if sifre.count >= 5 { katil() } }
+                    }
+                    Text(oda.sifreli ? "Üyeler kullanıcı adını, avatarını, çevrimiçi olup olmadığını, çalıştığın dersi ve çalışma süreni görür. Odadan çıkınca bu bilgiler silinir." : "Herkese açık oda. Üyeleri kullanıcı adını, avatarını, çevrimiçi olup olmadığını, çalıştığın dersi ve çalışma süreni görür. Adın, avatarın ve süren Şampiyonlar'da herkese görünür. Odadan çıkınca bu bilgiler silinir.")
                         .font(.footnote).foregroundStyle(Color.soluk).padding(.top, 6)
                     if let hata { Text(hata).font(.footnote).foregroundStyle(Color.kirmizi) }
                     Button(oda.dolu ? "Oda dolu" : bekle ? "Katılıyorsun…" : "Odaya katıl") { katil() }
                         .buttonStyle(CamDugme(dolgu: .vurguDolgu, renk: .yazi))
-                        .disabled(bekle || oda.dolu)
+                        .disabled(bekle || oda.dolu || (oda.sifreli && sifre.count < 5))
                         .accessibilityIdentifier("acikOdaKatil")
                 }
                 .multilineTextAlignment(.center)
@@ -343,7 +368,7 @@ private struct OdaOnizleme: View {
         hata = nil
         Task {
             do {
-                if let k = try await odalar.katil(oda.kod, depo) { girildi(k) }
+                if let k = try await odalar.katil(oda.kod, sifre: oda.sifreli ? sifre : nil, depo) { girildi(k) }
                 kapat()
             } catch { hata = error.localizedDescription }
             bekle = false
@@ -463,6 +488,9 @@ private struct OdaGirisi: View {
     @State private var metin = ""
     @State private var aciklama = ""
     @State private var herkese = true
+    @State private var sifre = ""
+    /// Koda ait oda şifreliyse sorulur
+    @State private var sifreGerek = false
     @State private var hata: String?
     @State private var bekle = false
 
@@ -482,18 +510,20 @@ private struct OdaGirisi: View {
                             .autocorrectionDisabled()
                             .font(.body.monospaced())
                             .accessibilityIdentifier("odaMetni")
+                        if sifreGerek { SifreAlani(sifre: $sifre, kutulu: false) }
                     }
                 }
                 if kur {
                     Section {
                         Picker("Kim katılabilir", selection: $herkese) {
                             Text("Herkes").tag(true)
-                            Text("Kodu olan").tag(false)
+                            Text("Şifresi olan").tag(false)
                         }
                         .pickerStyle(.segmented)
                         .accessibilityIdentifier("odaHerkese")
+                        if !herkese { SifreAlani(sifre: $sifre, kutulu: false, yer: "5-10 karakterlik şifre") }
                     } header: { Text("Kim katılabilir?") } footer: {
-                        Text(herkese ? "Oda Keşfet'te görünür, isteyen katılır. Üyelerinin adı, avatarı ve süresi Şampiyonlar'da herkese görünür." : "Oda listede görünmez, yalnızca kodu bilen girer.")
+                        Text(herkese ? "Oda Keşfet'te görünür, isteyen katılır. Üyelerinin adı, avatarı ve süresi Şampiyonlar'da herkese görünür." : "Odanın adı Keşfet'te kilitli görünür. Şifreyi bilen ya da davet ettiğin arkadaşın girer.")
                     }
                 }
                 Section {} footer: {
@@ -501,6 +531,7 @@ private struct OdaGirisi: View {
                 }
                 .onChange(of: metin) {
                     hata = nil
+                    sifreGerek = false
                     let t = kur ? String(metin.prefix(30)) : String(metin.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(6))
                     if t != metin { metin = t }
                 }
@@ -512,7 +543,7 @@ private struct OdaGirisi: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Vazgeç") { kapat() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(kur ? "Kur" : "Katıl") { gonder() }
-                        .disabled(bekle || (kur ? kirp(metin).isEmpty : metin.count != 6))
+                        .disabled(bekle || (kur ? kirp(metin).isEmpty : metin.count != 6) || ((kur ? !herkese : sifreGerek) && sifre.count < 5))
                         .accessibilityIdentifier("odaGonder")
                 }
             }
@@ -525,10 +556,11 @@ private struct OdaGirisi: View {
         hata = nil
         Task {
             do {
-                let k = kur ? try await odalar.kur(kirp(metin), aciklama: kirp(aciklama), herkese: herkese, depo) : try await odalar.katil(metin, depo)
+                let k = kur ? try await odalar.kur(kirp(metin), aciklama: kirp(aciklama), sifre: herkese ? nil : sifre, depo)
+                    : try await odalar.katil(metin, sifre: sifreGerek ? sifre : nil, depo)
                 if let k { girildi(k) }
                 kapat()
-            } catch { hata = error.localizedDescription }
+            } catch let e as SunucuHatasi where !kur && e.kod == 403 && !sifreGerek { sifreGerek = true } catch { hata = error.localizedDescription }
             bekle = false
         }
     }
@@ -541,6 +573,8 @@ private struct OdaEkrani: View {
     @Environment(\.dismiss) private var kapat
     @State private var ayril = false
     @State private var donem = Donem.bugun
+    @State private var davet = false
+    @State private var eklenecek: Oda.Uye?
 
     var body: some View {
         ScrollView {
@@ -553,9 +587,8 @@ private struct OdaEkrani: View {
                             Text(kod).font(.title2.bold().monospaced()).textSelection(.enabled).accessibilityIdentifier("odaKodu")
                         }
                         Spacer()
-                        ShareLink(item: "TUS çalışma odama katıl. Uygulamada Odalar → Kodla katıl: \(kod)") {
-                            Label("Davet et", systemImage: "square.and.arrow.up")
-                        }
+                        Button { davet = true } label: { Label("Davet et", systemImage: "person.badge.plus") }
+                            .accessibilityIdentifier("davetEt")
                     }
                     .padding(18)
                     .kutu()
@@ -565,7 +598,10 @@ private struct OdaEkrani: View {
                         let sirali = o.uyeler.sorted { ($0.toplam(donem, z.date), $1.ad) > ($1.toplam(donem, z.date), $0.ad) }
                         VStack(spacing: 0) {
                             ForEach(sirali) { u in
-                                uye(u, z.date)
+                                Button { eklenecek = u } label: { uye(u, z.date).contentShape(Rectangle()) }
+                                    .buttonStyle(.plain)
+                                    .disabled(u.ben || arkadasMi(u))
+                                    .accessibilityHint(u.ben || arkadasMi(u) ? "" : "Arkadaş ekle")
                                 if u.id != sirali.last?.id { Divider().overlay(Color.cizgi) }
                             }
                         }
@@ -582,6 +618,7 @@ private struct OdaEkrani: View {
                 }
                 .padding(16)
                 .navigationTitle(o.ad)
+                .sheet(isPresented: $davet) { ArkadaslarEkrani(oda: o) }
                 .toolbar { if o.herkese { ToolbarItem(placement: .primaryAction) { SikayetMenusu(kod: kod) } } }
             }
         }
@@ -589,6 +626,13 @@ private struct OdaEkrani: View {
         .background(Color.arka)
         .cubukPayi()
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(eklenecek?.ad ?? "", isPresented: Binding(get: { eklenecek != nil }, set: { if !$0 { eklenecek = nil } }), titleVisibility: .visible, presenting: eklenecek) { u in
+            Button("Arkadaş ekle") {
+                Task {
+                    do { try await odalar.arkadasEkle(u.ad) } catch { depo.uyari = error.localizedDescription }
+                }
+            }
+        }
         .confirmationDialog("Odadan ayrılınsın mı?", isPresented: $ayril, titleVisibility: .visible) {
             Button("Ayrıl", role: .destructive) {
                 Task {
@@ -596,6 +640,10 @@ private struct OdaEkrani: View {
                 }
             }
         }
+    }
+
+    private func arkadasMi(_ u: Oda.Uye) -> Bool {
+        odalar.arkadaslar.map { l in (l.arkadaslar + l.giden).contains { $0.ad == u.ad } } ?? false
     }
 
     private func uye(_ u: Oda.Uye, _ t: Date) -> some View {

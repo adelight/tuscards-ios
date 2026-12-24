@@ -105,7 +105,7 @@ final class OdaDepo {
     var acik = true
     var kartta = false
 
-    func benim(_ depo: Depo) -> Cevrim { kartta || depo.calisma.sayac?.baslangic != nil ? .calisiyor : .aktif }
+    func benim(_ depo: Depo) -> Cevrim? { !Ag.ortak.bagli ? nil : kartta || depo.calisma.sayac?.baslangic != nil ? .calisiyor : .aktif }
 
     private var odadaMi: Bool {
         get { UserDefaults.standard.bool(forKey: "odadaMi") }

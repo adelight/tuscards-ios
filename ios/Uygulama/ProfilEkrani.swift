@@ -33,7 +33,7 @@ struct ProfilEkrani: View {
                 VStack(spacing: 4) {
                     Text(hesap.hesap?.ad ?? "").font(.title2.bold()).accessibilityIdentifier("profilAdi")
                     HStack(spacing: 6) {
-                        Text(durum.ad).foregroundStyle(durum.renk).fontWeight(.medium)
+                        Text(durum?.ad ?? "Çevrimdışı").foregroundStyle(durum?.renk ?? Color.soluk).fontWeight(.medium)
                         Text(verbatim: "·  ID \(hesap.hesap?.id ?? 0)").monospacedDigit().foregroundStyle(Color.soluk)
                     }
                     .font(.footnote)

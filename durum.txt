@@ -1,0 +1,1 @@
+kontrol=failure yukle=skipped davet=success test-23-intel 4795f26699afe0f2f750b0905467ffc9407146a5

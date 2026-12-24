@@ -1,42 +1,23 @@
 import SwiftUI
 import TusCekirdek
 
-/// Arkadaş ekleme, gelen istekler ve liste. Bir oda verilirse arkadaşlar o odaya davet edilir
-struct ArkadaslarEkrani: View {
-    var oda: Oda?
-    @Environment(OdaDepo.self) private var odalar
+/// Odaya arkadaş çağırma sayfası
+struct DavetEkrani: View {
+    let oda: Oda
     @Environment(\.dismiss) private var kapat
-    @State private var ad = ""
-    @State private var hata: String?
-    @State private var bilgi: String?
-    @State private var bekle = false
-    @State private var davetli: Set<Int> = []
-    @State private var silinecek: Arkadas?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    ekleAlani
-                    if let l = odalar.arkadaslar {
-                        if !l.gelen.isEmpty { liste("Gelen istekler", l.gelen) { gelen($0) } }
-                        if l.arkadaslar.isEmpty {
-                            Text("Henüz arkadaşın yok. Kullanıcı adını yazıp ekle ya da odadaki birine dokun.")
-                                .font(.subheadline).foregroundStyle(Color.soluk).padding(.vertical, 8)
-                        } else {
-                            liste(oda == nil ? "Arkadaşların" : "Davet et", l.arkadaslar) { arkadas($0) }
+                    ArkadasPaneli(oda: oda)
+                    VStack(alignment: .leading, spacing: 8) {
+                        ShareLink(item: "TUS çalışma odama katıl. Uygulamada Odalar → Kodla katıl: \(oda.kod)" + (oda.sifreli ? " (şifreyi bana sor)" : "")) {
+                            Label("Kodu başka yerden gönder", systemImage: "square.and.arrow.up")
                         }
-                        if !l.giden.isEmpty { liste("Cevap bekleyenler", l.giden) { giden($0) } }
-                    } else if hata == nil { KisiIskeleti() }
-                    if let oda {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ShareLink(item: "TUS çalışma odama katıl. Uygulamada Odalar → Kodla katıl: \(oda.kod)" + (oda.sifreli ? " (şifreyi bana sor)" : "")) {
-                                Label("Kodu başka yerden gönder", systemImage: "square.and.arrow.up")
-                            }
-                            .buttonStyle(CamDugme(dolgu: .vurguDolgu, renk: .yazi))
-                            if oda.sifreli {
-                                Text("Buradan davet ettiğin arkadaşın şifresiz girer. Kodla gelen şifreyi yazar.").font(.footnote).foregroundStyle(Color.soluk)
-                            }
+                        .buttonStyle(CamDugme(dolgu: .vurguDolgu, renk: .yazi))
+                        if oda.sifreli {
+                            Text("Buradan davet ettiğin arkadaşın şifresiz girer. Kodla gelen şifreyi yazar.").font(.footnote).foregroundStyle(Color.soluk)
                         }
                     }
                 }
@@ -44,15 +25,51 @@ struct ArkadaslarEkrani: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Color.arka)
-            .navigationTitle(oda == nil ? "Arkadaşlar" : "Odaya davet et")
+            .navigationTitle("Odaya davet et")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Bitti") { kapat() }.accessibilityIdentifier("arkadasBitti") } }
-            .confirmationDialog("\(silinecek?.ad ?? "") arkadaşlıktan çıkarılsın mı?", isPresented: Binding(get: { silinecek != nil }, set: { if !$0 { silinecek = nil } }),
-                                titleVisibility: .visible, presenting: silinecek) { k in
-                Button("Çıkar", role: .destructive) { yap { try await odalar.arkadasSil(k.id) } }
-            }
-            .task { do { try await odalar.arkadasTazele() } catch is CancellationError {} catch { hata = error.localizedDescription } }
+            .task { try? await odalar.arkadasTazele() }
         }
+    }
+
+    @Environment(OdaDepo.self) private var odalar
+}
+
+/// Arkadaş ekleme, gelen istekler ve liste. Profil sayfasında durur; bir oda verilirse arkadaşlar o odaya davet edilir
+struct ArkadasPaneli: View {
+    var oda: Oda?
+    @Environment(OdaDepo.self) private var odalar
+    @State private var ad = ""
+    @State private var hata: String?
+    @State private var bilgi: String?
+    @State private var bekle = false
+    @State private var davetli: Set<Int> = []
+    @State private var hepsi = false
+    @State private var bakilan: Kisi?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ekleAlani
+            if let l = odalar.arkadaslar {
+                if !l.gelen.isEmpty { liste("Gelen istekler", l.gelen) { gelen($0) } }
+                if l.arkadaslar.isEmpty {
+                    Text("Henüz arkadaşın yok. Kullanıcı adını yazıp ekle ya da odadaki birine dokun.")
+                        .font(.subheadline).foregroundStyle(Color.soluk)
+                } else {
+                    // Uzun liste profili aşağı itmesin
+                    let kisa = oda == nil && !hepsi && l.arkadaslar.count > 6
+                    liste(oda == nil ? "Arkadaşların" : "Davet et", kisa ? Array(l.arkadaslar.prefix(5)) : l.arkadaslar) { arkadas($0) }
+                    if kisa { Button("\(l.arkadaslar.count) arkadaşın hepsini göster") { withAnimation(.snappy) { hepsi = true } }.font(.footnote.weight(.semibold)) }
+                }
+                if !l.giden.isEmpty { liste("Cevap bekleyenler", l.giden) { giden($0) } }
+                if oda == nil, !l.arkadaslar.isEmpty {
+                    Text("Arkadaşların çevrimiçi olup olmadığını ve çalışma süreni görür.").font(.footnote).foregroundStyle(Color.soluk)
+                }
+            } else if !Ag.ortak.bagli {
+                Text("Arkadaşların internete bağlanınca görünür.").font(.subheadline).foregroundStyle(Color.soluk)
+            } else { KisiIskeleti(adet: 3) }
+        }
+        .sheet(item: $bakilan) { KisiProfili(kisi: $0) }
     }
 
     private var ekleAlani: some View {
@@ -81,9 +98,19 @@ struct ArkadaslarEkrani: View {
             VStack(spacing: 0) {
                 ForEach(l) { k in
                     HStack(spacing: 12) {
-                        Avatar(kod: k.avatar, boy: 42)
-                        Text(k.ad ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Spacer(minLength: 8)
+                        Button { bakilan = Kisi(ad: k.ad ?? "", avatar: k.avatar) } label: {
+                            HStack(spacing: 12) {
+                                Avatar(kod: k.avatar, boy: 42, durum: k.hal?.cevrim)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(k.ad ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    if let h = k.hal, oda == nil { Text(halYazisi(h)).font(.caption).foregroundStyle(h.cevrim?.renk ?? Color.soluk).lineLimit(1) }
+                                }
+                                Spacer(minLength: 8)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("kisi-\(k.ad ?? "")")
                         sag(k)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
@@ -112,15 +139,17 @@ struct ArkadaslarEkrani: View {
                 .disabled(bekle || odada || gitti)
                 .accessibilityIdentifier("davet-\(k.ad ?? "")")
         } else {
-            Menu { Button("Arkadaşlıktan çıkar", systemImage: "person.badge.minus", role: .destructive) { silinecek = k } } label: {
-                Image(systemName: "ellipsis").foregroundStyle(Color.soluk).frame(width: 40, height: 36).contentShape(Rectangle())
-            }
-            .accessibilityLabel("\(k.ad ?? "") için seçenekler")
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.soluk).accessibilityHidden(true)
         }
     }
 
     private func giden(_ k: Arkadas) -> some View {
         Button("Geri çek") { yap { try await odalar.arkadasSil(k.id) } }.buttonStyle(KapsulDugme(dolu: false)).disabled(bekle)
+    }
+
+    private func halYazisi(_ h: Hal) -> String {
+        let sn = h.bugunSn + h.suren(Date()), bugun = sn > 0 ? "bugün \(sureYazi(sn))" : "bugün çalışmadı"
+        return h.cevrim.map { "\($0.ad) · \(bugun)" } ?? bugun.prefix(1).uppercased() + bugun.dropFirst()
     }
 
     // MARK: İşler

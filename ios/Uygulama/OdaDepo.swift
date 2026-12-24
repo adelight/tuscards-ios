@@ -66,10 +66,35 @@ struct Davet: Decodable, Identifiable, Hashable {
     var id: String { kod }
 }
 
+/// Kişinin şu anki hali ve ne kadar çalıştığı
+struct Hal: Decodable, Hashable {
+    var durum: String?
+    var ders: String?
+    var baslangic: Int?
+    var bugunSn: Int
+    var haftaSn: Int
+    var aySn: Int
+
+    var cevrim: Cevrim? { durum.flatMap(Cevrim.init(rawValue:)) }
+    /// Sayaç çalışıyorsa süre akar
+    func suren(_ t: Date) -> Int { baslangic.map { max(0, Int(t.timeIntervalSince1970) - $0) } ?? 0 }
+}
+
 struct Arkadas: Decodable, Identifiable, Hashable {
     var id: Int
     var ad: String?
     var avatar: String?
+    var hal: Hal?
+}
+
+struct Profil: Decodable, Hashable {
+    enum Bag: String, Decodable { case ben, arkadas, gelen, giden, yok }
+    var id: Int
+    var ad: String
+    var avatar: String?
+    var bag: Bag
+    /// Arkadaş değilse ve ortak ya da açık bir odada değilse boş
+    var hal: Hal?
 }
 
 struct Arkadaslar: Decodable, Hashable {
@@ -165,7 +190,7 @@ final class OdaDepo {
 
     /// Durumunu bildirir ve odaları tazeler. Odası olmayan yalnızca Odalar sekmesindeyken sorar: davet gelmiş olabilir
     func bildir(_ depo: Depo, zorla: Bool = false) async {
-        guard Ag.ortak.bagli, odadaMi || zorla else { return }
+        guard Ag.ortak.bagli, odadaMi || zorla || arkadaslar?.arkadaslar.isEmpty == false else { return }
         do { try await gonder("durum", Istek(uye: uye(depo))) } catch is CancellationError {} catch {
             baglantiHatasi = error.localizedDescription
         }
@@ -190,9 +215,15 @@ final class OdaDepo {
     func davetSil(_ kod: String, _ depo: Depo) async throws { try await gonder("davet-sil", Istek(kod: kod, gun: depo.bugun)) }
     func davetEt(_ id: Int, _ kod: String) async throws { _ = try await Sunucu.gonder("oda/davet", Istek(kod: kod, id: id), Tamam.self) }
 
-    func arkadasTazele() async throws { arkadaslar = try await Sunucu.gonder("arkadas/liste", Istek(), Arkadaslar.self) }
-    func arkadasEkle(_ ad: String) async throws { arkadaslar = try await Sunucu.gonder("arkadas/ekle", Istek(ad: ad), Arkadaslar.self) }
-    func arkadasKabul(_ id: Int) async throws { arkadaslar = try await Sunucu.gonder("arkadas/kabul", Istek(id: id), Arkadaslar.self) }
-    func arkadasSil(_ id: Int) async throws { arkadaslar = try await Sunucu.gonder("arkadas/sil", Istek(id: id), Arkadaslar.self) }
+    func profil(_ ad: String, _ depo: Depo) async throws -> Profil { try await Sunucu.gonder("profil", Istek(ad: ad, gun: depo.bugun), Profil.self) }
+    func arkadasTazele() async throws { try await arkadas("liste", Istek()) }
+    func arkadasEkle(_ ad: String) async throws { try await arkadas("ekle", Istek(ad: ad)) }
+    func arkadasKabul(_ id: Int) async throws { try await arkadas("kabul", Istek(id: id)) }
+    func arkadasSil(_ id: Int) async throws { try await arkadas("sil", Istek(id: id)) }
+    private func arkadas(_ is: String, _ istek: Istek) async throws {
+        var i = istek
+        i.gun = Gun.anahtar()
+        arkadaslar = try await Sunucu.gonder("arkadas/\(`is`)", i, Arkadaslar.self)
+    }
     func ayril(_ kod: String, _ depo: Depo) async throws { try await gonder("ayril", Istek(kod: kod, gun: depo.bugun)) }
 }

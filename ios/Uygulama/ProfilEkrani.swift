@@ -5,23 +5,33 @@ struct ProfilEkrani: View {
     @Environment(Depo.self) private var depo
     @Environment(HesapDepo.self) private var hesap
     @Environment(OdaDepo.self) private var odalar
+    @Environment(Gezinti.self) private var g
     @State private var duzenle = false
 
     var body: some View {
+        let acik = g.onde && g.sekme == .profil && Ag.ortak.bagli
         let calisilan = depo.calisilanKartlar()
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     kimlik
+                    ArkadasPaneli()
                     seri
                     toplamlar(calisilan.values.reduce(0, +))
                     dersler(calisilan)
                 }
                 .padding(16)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.arka)
             .anaSayfa("Profil")
             .sheet(isPresented: $duzenle) { ProfilDuzenle() }
+        }
+        .task(id: acik) {
+            while acik, !Task.isCancelled {
+                try? await odalar.arkadasTazele()
+                try? await Task.sleep(for: .seconds(30))
+            }
         }
     }
 

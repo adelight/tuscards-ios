@@ -138,6 +138,7 @@ struct AltCubuk: View {
     @State private var basma: Task<Void, Never>?
     /// Merceği bırakan dokunuş altındaki düğmeye de basmış sayılmasın
     @State private var sustur = Date.distantPast
+    @Environment(OdaDepo.self) private var odalar
     @GestureState private var basili = false
 
     private var dilim: CGFloat { max(1, en) / CGFloat(Sekme.allCases.count) }
@@ -155,6 +156,10 @@ struct AltCubuk: View {
                 } label: {
                     HStack(spacing: 0) {
                         ikon(s, secili, yaklasma(i))
+                            .overlay(alignment: .topTrailing) {
+                                // Bekleyen arkadaşlık isteği
+                                if s == .profil, odalar.arkadaslar?.gelen.isEmpty == false { Circle().fill(Color.kirmizi).frame(width: 8, height: 8).offset(x: 3, y: -2) }
+                            }
                         if dolu { SekmeAdi(metin: s.rawValue).padding(.leading, 7).transition(.identity) }
                     }
                     .foregroundStyle(dolu ? Color.arkaTers : Color.yazi)

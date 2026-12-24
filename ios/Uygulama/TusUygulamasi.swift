@@ -90,7 +90,8 @@ private struct Kok: View {
         .fileImporter(isPresented: $dosyaSec, allowedContentTypes: [.json]) { r in
             if case .success(let u) = r, let y = depo.yedekOku(u) { depo.koy(y) }
         }
-        .confirmationDialog("İlerleme sıfırlansın mı?", isPresented: $sifirla, titleVisibility: .visible) {
+        .alert("İlerleme sıfırlansın mı?", isPresented: $sifirla) {
+            Button("Vazgeç", role: .cancel) {}
             Button("Sıfırla", role: .destructive) { depo.koy(Yedek(ilerleme: Ilerleme(), calisma: nil)) }
         }
     }
@@ -136,6 +137,8 @@ private struct Sekmeler: View {
         }
         // Uygulama öndeyken odalara yarım dakikada bir "buradayım" der; susunca sunucu çevrimdışı sayar
         .task(id: evre == .active) {
+            // Gelen istek noktası ve arkadaşı olanın hali için
+            if evre == .active { try? await odalar.arkadasTazele() }
             while evre == .active, !Task.isCancelled {
                 await odalar.bildir(depo)
                 try? await Task.sleep(for: .seconds(30))

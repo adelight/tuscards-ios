@@ -90,9 +90,10 @@ struct AyarlarEkrani: View {
         .fileImporter(isPresented: $iceri, allowedContentTypes: [.json]) { r in
             if case .success(let u) = r { gelen = depo.yedekOku(u) }
         }
-        .confirmationDialog("Telefondaki ilerlemenin yerine geçsin mi?",
-                            isPresented: Binding(get: { gelen != nil }, set: { if !$0 { gelen = nil } }),
-                            titleVisibility: .visible, presenting: gelen) { g in
+        // Sayfaya bağlı confirmationDialog iOS 26'da ortada balon olur; o yüzden alert
+        .alert("Telefondaki ilerlemenin yerine geçsin mi?",
+               isPresented: Binding(get: { gelen != nil }, set: { if !$0 { gelen = nil } }), presenting: gelen) { g in
+            Button("Vazgeç", role: .cancel) {}
             Button("Yükle", role: .destructive) { depo.koy(g) }
         } message: { g in
             Text("Yedekte \(g.ilerleme.kartlar.count) kart var. Telefonda şu an \(depo.ilerleme.kartlar.count) kart kayıtlı.")

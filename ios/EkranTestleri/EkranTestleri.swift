@@ -408,6 +408,14 @@ final class EkranTestleri: XCTestCase {
             for g in girenler { oda("katil", g.merging(["kod": kod ?? ""]) { a, _ in a }) }
         }
         kur(ada, "Mart TUS 70+", "Her sabah 7'de masa başındayız", [can, ece, efe])
+        // Hesabı olan bir üye: profili açılabilir
+        _ = sunucu("hesap/kod", ["mail": "ece@ornek.com"])
+        let jeton = sunucu("hesap/giris", ["mail": "ece@ornek.com", "kod": "123456"])["jeton"] as? String ?? ""
+        _ = sunucu("hesap/ad", ["jeton": jeton, "ad": "dr_ece"])
+        _ = sunucu("hesap/avatar", ["jeton": jeton, "avatar": "kalp"])
+        let mk = ((oda("kesfet", ada)["liste"] as? [[String: Any]])?.first { $0["ad"] as? String == "Mart TUS 70+" })?["kod"] as? String ?? ""
+        oda("katil", ["jeton": jeton, "kod": mk, "uye": ["avatar": "kalp", "gun": gun, "bugunSn": 5400, "haftaSn": 30000, "aySn": 90000, "acik": true,
+                                                      "ders": "Dahiliye", "baslangic": Int(Date().timeIntervalSince1970) - 600] as [String: Any]])
         kur(can, "Gece kuşları", "22.00'den sonra çalışanlar", [ada])
         kur(efe, "Dahiliye kampı", "", [])
 
@@ -431,6 +439,14 @@ final class EkranTestleri: XCTestCase {
         bas("acikOdaKatil")
         XCTAssertTrue(app.staticTexts["odaKodu"].waitForExistence(timeout: 20), "katılınca oda açılmadı")
         sleep(1)
+        // İsme dokununca profil açılır
+        bas("uye-dr_ece")
+        bas("kisiEkle")
+        XCTAssertTrue(app.buttons["kisiGeriCek"].waitForExistence(timeout: 10), "istek gitmedi")
+        XCTAssertTrue(app.staticTexts["kisiDurumu"].label.contains("Dahiliye"), "ne çalıştığı görünmüyor")
+        sleep(1)
+        cek("59-kisi-profili")
+        bas("kisiBitti")
         XCTAssertEqual(app.buttons["zil"].label, "Oda bildirimleri kapalı", "açık odada zil kapalı başlamalı")
         bas("zil")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == 'Oda bildirimleri açık'")).firstMatch.waitForExistence(timeout: 5), "zil açılmadı")
@@ -528,8 +544,8 @@ final class EkranTestleri: XCTestCase {
         XCTAssertTrue(app.staticTexts["odaKodu"].waitForExistence(timeout: 20), "doğru şifreyle girilmedi")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
-        // Gelen istek kabul edilir
-        bas("arkadaslar")
+        // Gelen istek Profil sayfasında kabul edilir
+        sekme("Profil")
         XCTAssertTrue(app.buttons["kabul-dr_ada"].waitForExistence(timeout: 10))
         sleep(1)
         cek("47-istek")
@@ -539,7 +555,13 @@ final class EkranTestleri: XCTestCase {
         bas("arkadasEkle")
         XCTAssertTrue(app.staticTexts["Bu adda biri yok"].waitForExistence(timeout: 10))
         cek("48-arkadaslar")
-        bas("arkadasBitti")
+        // Arkadaşın profili
+        bas("kisi-dr_ada")
+        XCTAssertTrue(app.buttons["kisiCikar"].waitForExistence(timeout: 10), "arkadaş profili açılmadı")
+        sleep(1)
+        cek("58-arkadas-profili")
+        bas("kisiBitti")
+        sekme("Odalar")
 
         // Davetle şifresiz girilir
         let ben = (sunucu("arkadas/liste", ["jeton": jeton])["arkadaslar"] as? [[String: Any]])?.first?["id"] as? Int ?? 0

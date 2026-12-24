@@ -3,7 +3,7 @@ import TusCekirdek
 
 struct OdalarEkrani: View {
     private enum Sayfa: Hashable, Identifiable {
-        case kur, katil, bak(AcikOda), arkadaslar
+        case kur, katil, bak(AcikOda)
         var id: Self { self }
     }
     /// Bunlardan biri değişince liste yeniden istenir
@@ -49,19 +49,6 @@ struct OdalarEkrani: View {
             .refreshable { await tazele() }
             .background(Color.arka)
             .anaSayfa("Çalışma odaları")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { sayfa = .arkadaslar } label: {
-                        Image(systemName: "person.badge.plus")
-                            .overlay(alignment: .topTrailing) {
-                                if odalar.arkadaslar?.gelen.isEmpty == false { Circle().fill(Color.kirmizi).frame(width: 8, height: 8).offset(x: 1, y: 1) }
-                            }
-                    }
-                    .disabled(!bagli)
-                    .accessibilityLabel(odalar.arkadaslar?.gelen.isEmpty == false ? "Arkadaşlar, bekleyen istek var" : "Arkadaşlar")
-                    .accessibilityIdentifier("arkadaslar")
-                }
-            }
             .navigationDestination(for: String.self) { OdaEkrani(kod: $0) }
             .sheet(item: $sayfa, onDismiss: {
                 guard let k = acilacak else { return }
@@ -73,7 +60,6 @@ struct OdalarEkrani: View {
                 case .kur: OdaGirisi(kur: true) { acilacak = $0 }
                 case .katil: OdaGirisi(kur: false) { acilacak = $0 }
                 case .bak(let o): OdaOnizleme(oda: o) { acilacak = $0 }
-                case .arkadaslar: ArkadaslarEkrani()
                 }
             }
         }
@@ -96,7 +82,6 @@ struct OdalarEkrani: View {
 
     private func tazele() async {
         await odalar.bildir(depo, zorla: true)
-        try? await odalar.arkadasTazele()
         do {
             switch bolum {
             case .kesfet:
@@ -423,6 +408,9 @@ private struct DonemSecici: View {
 private struct SampiyonListesi: View {
     let liste: [Sampiyon]?
     @Binding var donem: Donem
+    @State private var bakilan: Kisi?
+
+    private func ac(_ u: Sampiyon) { bakilan = Kisi(ad: u.ad, avatar: u.avatar) }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -437,14 +425,14 @@ private struct SampiyonListesi: View {
                         VStack(spacing: 20) {
                             HStack(alignment: .bottom, spacing: 8) {
                                 ForEach([2, 1, 3], id: \.self) { n in
-                                    if let u = l.first(where: { $0.sira == n }) { kursu(u, z.date) } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                                    if let u = l.first(where: { $0.sira == n }) { Button { ac(u) } label: { kursu(u, z.date) }.buttonStyle(BasincaKucul()).accessibilityHint("Profili aç") } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
                                 }
                             }
                             let kalan = l.filter { $0.sira > 3 }
                             if !kalan.isEmpty {
                                 VStack(spacing: 0) {
                                     ForEach(kalan) { u in
-                                        satir(u, z.date)
+                                        Button { ac(u) } label: { satir(u, z.date).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Profili aç")
                                         if u.id != kalan.last?.id { Divider().overlay(Color.cizgi) }
                                     }
                                 }
@@ -459,6 +447,7 @@ private struct SampiyonListesi: View {
                 KursuIskeleti()
             }
         }
+        .sheet(item: $bakilan) { KisiProfili(kisi: $0) }
     }
 
     private func kursu(_ u: Sampiyon, _ t: Date) -> some View {
@@ -590,7 +579,7 @@ private struct OdaEkrani: View {
     @State private var ayril = false
     @State private var donem = Donem.bugun
     @State private var davet = false
-    @State private var eklenecek: Oda.Uye?
+    @State private var bakilan: Kisi?
 
     var body: some View {
         ScrollView {
@@ -615,10 +604,10 @@ private struct OdaEkrani: View {
                         VStack(spacing: 0) {
                             ForEach(sirali) { u in
                                 HStack(spacing: 0) {
-                                    Button { eklenecek = u } label: { uye(u, z.date).contentShape(Rectangle()) }
+                                    Button { bakilan = Kisi(ad: u.ad, avatar: u.avatar) } label: { uye(u, z.date).contentShape(Rectangle()) }
                                         .buttonStyle(.plain)
-                                        .allowsHitTesting(!u.ben && !arkadasMi(u)) // disabled satırı soldurur
-                                        .accessibilityHint(u.ben || arkadasMi(u) ? "" : "Arkadaş ekle")
+                                        .accessibilityHint("Profili aç")
+                                        .accessibilityIdentifier("uye-\(u.ad)")
                                     alkis(u, calisti: u.toplam(.bugun, z.date) > 0)
                                 }
                                 if u.id != sirali.last?.id { Divider().overlay(Color.cizgi) }
@@ -637,7 +626,7 @@ private struct OdaEkrani: View {
                 }
                 .padding(16)
                 .navigationTitle(o.ad)
-                .sheet(isPresented: $davet) { ArkadaslarEkrani(oda: o) }
+                .sheet(isPresented: $davet) { DavetEkrani(oda: o) }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Button { dene { try await odalar.zil(kod, !o.zil, depo); if odalar.odalar.first(where: { $0.kod == kod })?.zil == true { await Bildirim.kaydol(sor: true) } } } label: {
@@ -654,14 +643,9 @@ private struct OdaEkrani: View {
         .background(Color.arka)
         .cubukPayi()
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(eklenecek?.ad ?? "", isPresented: Binding(get: { eklenecek != nil }, set: { if !$0 { eklenecek = nil } }), titleVisibility: .visible, presenting: eklenecek) { u in
-            Button("Arkadaş ekle") {
-                Task {
-                    do { try await odalar.arkadasEkle(u.ad) } catch { depo.uyari = error.localizedDescription }
-                }
-            }
-        }
-        .confirmationDialog("Odadan ayrılınsın mı?", isPresented: $ayril, titleVisibility: .visible) {
+        .sheet(item: $bakilan) { KisiProfili(kisi: $0) }
+        .alert("Odadan ayrılınsın mı?", isPresented: $ayril) {
+            Button("Vazgeç", role: .cancel) {}
             Button("Ayrıl", role: .destructive) {
                 Task {
                     do { try await odalar.ayril(kod, depo); kapat() } catch { depo.uyari = error.localizedDescription }
@@ -694,10 +678,6 @@ private struct OdaEkrani: View {
             .accessibilityLabel(u.ben ? "\(u.alkis) alkış aldın" : u.alkisladim ? "\(u.ad) alkışlandı" : "\(u.ad) için alkış")
             .accessibilityIdentifier("alkis-\(u.ad)")
         }
-    }
-
-    private func arkadasMi(_ u: Oda.Uye) -> Bool {
-        odalar.arkadaslar.map { l in (l.arkadaslar + l.giden).contains { $0.ad == u.ad } } ?? false
     }
 
     private func uye(_ u: Oda.Uye, _ t: Date) -> some View {

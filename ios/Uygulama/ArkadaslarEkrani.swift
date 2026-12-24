@@ -45,6 +45,7 @@ struct ArkadasPaneli: View {
     @State private var bekle = false
     @State private var davetli: Set<Int> = []
     @State private var bakilan: Kisi?
+    @FocusState private var yaziyor: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -78,6 +79,7 @@ struct ArkadasPaneli: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.send)
+                    .focused($yaziyor)
                     .onSubmit(ekle)
                     .accessibilityIdentifier("arkadasAdi")
                     .onChange(of: ad) { if !ad.isEmpty { hata = nil; bilgi = nil } }
@@ -97,7 +99,10 @@ struct ArkadasPaneli: View {
             VStack(spacing: 0) {
                 ForEach(l) { k in
                     HStack(spacing: 12) {
-                        Button { bakilan = Kisi(ad: k.ad ?? "", avatar: k.avatar) } label: {
+                        Button {
+                            yaziyor = false // yoksa profil kapanınca klavye geri gelir
+                            bakilan = Kisi(ad: k.ad ?? "", avatar: k.avatar)
+                        } label: {
                             HStack(spacing: 12) {
                                 Avatar(kod: k.avatar, boy: 42, durum: k.hal?.cevrim)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -156,6 +161,7 @@ struct ArkadasPaneli: View {
     private func ekle() {
         let a = ad.trimmingCharacters(in: .whitespacesAndNewlines)
         guard a.count >= 3 else { return }
+        yaziyor = false
         yap {
             try await odalar.arkadasEkle(a)
             ad = ""

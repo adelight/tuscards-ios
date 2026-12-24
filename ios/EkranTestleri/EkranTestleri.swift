@@ -581,6 +581,8 @@ final class EkranTestleri: XCTestCase {
         sleep(1)
         cek("58-arkadas-profili")
         bas("kisiBitti")
+        sleep(1)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "profil kapanınca klavye geri geldi")
         sekme("Odalar")
 
         // Davetle şifresiz girilir
